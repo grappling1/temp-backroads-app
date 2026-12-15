@@ -53,18 +53,28 @@ export function AdminOverviewPage() {
       </div>
       <h3>Workspace volume</h3>
       <div className="grid-3">
-        {["customers", "reports", "accounts", "disputes", "negotiations", "settlements", "correspondence", "documents", "aiUsage"].map(
-          (key) => (
-            <div className="panel" key={key}>
-              <div className="muted" style={{ textTransform: "uppercase", fontSize: "0.8rem" }}>
-                {key}
-              </div>
-              <div className="brand-serif" style={{ fontSize: "2rem", color: "var(--navy)" }}>
-                {String(business[key] ?? "—")}
-              </div>
+        {(
+          [
+            ["customers", "Customers"],
+            ["reports", "Reports"],
+            ["accounts", "Accounts"],
+            ["disputes", "Disputes"],
+            ["negotiations", "Negotiations"],
+            ["settlements", "Settlements"],
+            ["correspondence", "Correspondence"],
+            ["documents", "Documents"],
+            ["aiUsage", "AI usage"],
+          ] as const
+        ).map(([key, label]) => (
+          <div className="panel" key={key}>
+            <div className="muted" style={{ textTransform: "uppercase", fontSize: "0.8rem" }}>
+              {label}
             </div>
-          ),
-        )}
+            <div className="brand-serif" style={{ fontSize: "2rem", color: "var(--navy)" }}>
+              {String(business[key] ?? "—")}
+            </div>
+          </div>
+        ))}
       </div>
     </>
   );

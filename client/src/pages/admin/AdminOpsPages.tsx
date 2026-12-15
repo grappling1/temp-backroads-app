@@ -53,13 +53,17 @@ export function AdminQueuesPage() {
         </div>
         <div className="panel">
           <h3 style={{ marginTop: 0 }}>Professional review</h3>
-          <ul>
-            {review.map((n) => (
-              <li key={String(n.id)}>
-                {String(n.creditorName)} · {String(n.status)} · {String(n.strategy)}
-              </li>
-            ))}
-          </ul>
+          {review.length === 0 ? (
+            <p className="muted">No negotiations currently flagged for professional review.</p>
+          ) : (
+            <ul>
+              {review.map((n) => (
+                <li key={String(n.id)}>
+                  {String(n.creditorName)} · {String(n.status)} · {String(n.strategy)}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </>
