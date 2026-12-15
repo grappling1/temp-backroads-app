@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "cursor/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install system OCR (Tesseract)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+          tesseract --version
+      - name: Install dependencies
+        run: npm ci
+      - name: Show Node/npm
+        run: node -v && npm -v
+      - name: Test
+        # Explicit file paths in package.json scripts (no shell/Node glob reliance).
+        run: npm test
+      - name: Build
+        run: npm run build

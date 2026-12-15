@@ -1,0 +1,93 @@
+:root {
+  --ink: #14201c;
+  --paper: #e8f0ea;
+  --accent: #1f6b4a;
+  --muted: #4d5c55;
+  --hero: linear-gradient(145deg, #0f2a22 0%, #1a4d3a 48%, #c5d9cc 100%);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: radial-gradient(circle at 20% 0%, #d7e6dc, var(--paper) 55%);
+  min-height: 100vh;
+}
+
+.brand {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin: 0 0 0.5rem;
+}
+
+.hero {
+  background: var(--hero);
+  color: #f4faf6;
+  padding: 4.5rem 1.5rem 3.5rem;
+}
+
+.hero .brand {
+  color: #b7e0c8;
+}
+
+.hero h1 {
+  font-size: clamp(2.2rem, 5vw, 3.6rem);
+  margin: 0 0 0.75rem;
+  max-width: 12ch;
+  line-height: 1.05;
+}
+
+.lede {
+  max-width: 38rem;
+  line-height: 1.45;
+  color: inherit;
+  opacity: 0.92;
+}
+
+section,
+footer {
+  padding: 1.75rem 1.5rem;
+  max-width: 46rem;
+}
+
+h2 {
+  font-size: 1.35rem;
+  margin: 0 0 0.75rem;
+}
+
+ul,
+ol {
+  padding-left: 1.2rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.92em;
+  background: #dfece4;
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+}
+
+.fine {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+button {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  padding: 0.7rem 1.1rem;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
