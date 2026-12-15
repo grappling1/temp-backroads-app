@@ -55,7 +55,8 @@ export function CorrespondencePage() {
 
   async function createDraft(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     const data = await api<{ id: string; message: string }>("/api/correspondence/draft", {
       method: "POST",
       json: {
@@ -72,7 +73,7 @@ export function CorrespondencePage() {
       },
     });
     setMessage(data.message);
-    e.currentTarget.reset();
+    form.reset();
     await load();
     await openItem(data.id);
   }
@@ -130,7 +131,8 @@ export function CorrespondencePage() {
 
   async function addIncoming(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     const data = await api<{ id: string; requiresSenderVerification: boolean; analysis: Record<string, unknown> }>(
       "/api/correspondence/incoming",
       {
@@ -147,7 +149,7 @@ export function CorrespondencePage() {
         ? `Incoming analyzed — sender verification required (${String((data.analysis.letterType as string) || "")}).`
         : `Incoming analyzed as ${String(data.analysis.letterType)}.`,
     );
-    e.currentTarget.reset();
+    form.reset();
     await load();
     await openItem(data.id);
   }

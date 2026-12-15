@@ -171,14 +171,15 @@ aiRouter.post("/advise", requireAuth, async (req, res) => {
     parsed.data.question,
   );
 
+  // Keep mock adapter call for usage/provider tracking; prefer context-aware copy for the customer.
   const adapter = await getAiAdapter().advise({
     context: parsed.data.context,
-    question: parsed.data.question
-      ? `${parsed.data.question}\n\n(Context summary: ${JSON.stringify(ctx)})`
-      : derived.insight,
+    question: parsed.data.question || derived.insight,
   });
 
-  const insight = parsed.data.question ? adapter.insight : derived.insight;
+  const insight = parsed.data.question
+    ? `${derived.insight} (Mock response to: “${parsed.data.question.slice(0, 160)}”)`
+    : derived.insight;
   const id = uuid();
   getDb()
     .prepare(

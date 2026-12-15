@@ -56,7 +56,9 @@ export function analyzeIncomingCorrespondence(input: {
   const senderMatchStatus: IncomingAnalysisResult["senderMatch"]["status"] =
     confidence >= 0.85 ? "matched" : confidence >= 0.5 ? "uncertain" : "unmatched";
 
-  const isSettlementOffer = /\b(settlement offer|offer to settle|settle for)\b/.test(text);
+  const isSettlementOffer =
+    /\b(settlement offer|offer to settle|settle for|settlement of \$|accept \$[\d,]+ to settle)\b/.test(text) ||
+    /\boffer(?:ed|ing)?\s+\$[\d,]+\b/.test(text);
   const isCounteroffer = /\b(counter[- ]?offer|counter proposal)\b/.test(text);
   const isRejection = /\b(rejected|den(?:y|ied)|unable to accept|will not settle)\b/.test(text);
   const isValidation = /\b(validation|verify the debt|debt verification)\b/.test(text);
@@ -64,7 +66,8 @@ export function analyzeIncomingCorrespondence(input: {
   const isCollection = /\b(collection|past due|demand for payment)\b/.test(text);
 
   let letterType: IncomingLetterType = "other";
-  if (isRejection) letterType = "rejection";
+  // Prefer settlement/counter/reject signals over generic validation/dispute keywords.
+  if (isRejection && !isSettlementOffer && !isCounteroffer) letterType = "rejection";
   else if (isCounteroffer) letterType = "counteroffer";
   else if (isSettlementOffer) letterType = "settlement_offer";
   else if (isValidation) letterType = "validation_response";
