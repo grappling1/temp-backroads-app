@@ -10,6 +10,7 @@ import { createApp } from "./app.js";
 import { findDuplicateCandidates } from "./services/duplicateMatcher.js";
 import { detectCrossBureauInconsistencies } from "./services/crossBureau.js";
 import { isLegitimateCategory } from "./services/disputeCategories.js";
+import { sanitizeMetro2Fields } from "./services/metro2Fields.js";
 
 const tmpDb = path.join(os.tmpdir(), `treydora-credit-dispute-${Date.now()}.sqlite`);
 
@@ -164,6 +165,75 @@ test("debt validation drafts notice without false obligations or live mail", asy
   assert.equal(res.body.liveMail, false);
   assert.match(String(res.body.disclaimer), /false legal obligation/i);
   assert.match(String(res.body.notice.body), /validation/i);
+});
+
+test("metro2 sanitizer keeps only catalog keys", () => {
+  const cleaned = sanitizeMetro2Fields({
+    currentBalanceCents: 12000,
+    inventHack: "nope",
+    accountStatusCode: "open",
+  });
+  assert.equal(cleaned.currentBalanceCents, "12000");
+  assert.equal(cleaned.accountStatusCode, "open");
+  assert.equal((cleaned as Record<string, string>).inventHack, undefined);
+});
+
+test("dispute evidence file links and metro2 update work", async () => {
+  const { app, token } = await loginDemo();
+  // Use seeded draft case disp-3 (late_payment / acct-2 / transunion) to avoid fingerprint 409
+  const caseId = "disp-3";
+
+  const evidence = await request(app)
+    .post(`/api/disputes/${caseId}/evidence`)
+    .set("Authorization", `Bearer ${token}`)
+    .field("evidenceLabel", "payment_confirmation")
+    .attach("file", Buffer.from("proof of payment"), "payment-proof.pdf");
+  assert.equal(evidence.status, 201);
+  assert.ok(evidence.body.evidenceProvided.includes("payment_confirmation"));
+
+  const metro = await request(app)
+    .patch(`/api/disputes/${caseId}`)
+    .set("Authorization", `Bearer ${token}`)
+    .send({
+      metro2Fields: {
+        paymentRating: "0",
+        currentBalanceCents: "0",
+        bogus: "drop-me",
+      },
+    });
+  assert.equal(metro.status, 200);
+  assert.equal(metro.body.metro2Updated, true);
+
+  const detail = await request(app)
+    .get(`/api/disputes/${caseId}`)
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(detail.status, 200);
+  assert.equal(detail.body.case.metro2Fields.paymentRating, "0");
+  assert.equal(detail.body.case.metro2Fields.bogus, undefined);
+  assert.ok(detail.body.case.evidenceFiles.length >= 1);
+
+  const ready = await request(app)
+    .patch(`/api/disputes/${caseId}/status`)
+    .set("Authorization", `Bearer ${token}`)
+    .send({ status: "ready" });
+  // bank_record still missing from late_payment category
+  assert.equal(ready.status, 400);
+  assert.ok(ready.body.missingEvidence.includes("bank_record"));
+});
+
+test("account patch records history event", async () => {
+  const { app, token } = await loginDemo();
+  const patch = await request(app)
+    .patch("/api/accounts/acct-1")
+    .set("Authorization", `Bearer ${token}`)
+    .send({ balanceCents: 210000, notes: "Adjusted after statement review" });
+  assert.equal(patch.status, 200);
+
+  const detail = await request(app)
+    .get("/api/accounts/acct-1")
+    .set("Authorization", `Bearer ${token}`);
+  assert.equal(detail.body.account.balanceCents, 210000);
+  assert.ok(detail.body.history.some((h: { eventType: string }) => h.eventType === "updated"));
 });
 
 test("account duplicate merge preserves source snapshots", async () => {

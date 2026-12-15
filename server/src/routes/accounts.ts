@@ -242,6 +242,79 @@ accountsRouter.post("/", requireAuth, (req, res) => {
   res.status(201).json({ id, manualEntry: true });
 });
 
+accountsRouter.patch("/:id", requireAuth, (req, res) => {
+  const schema = z.object({
+    creditorName: z.string().min(1).optional(),
+    accountType: z.string().optional(),
+    accountStatus: z.string().optional(),
+    balanceCents: z.number().int().nonnegative().optional(),
+    bureau: z.string().optional(),
+    isCollection: z.boolean().optional(),
+    accountNumberLast4: z.string().max(4).optional(),
+    highBalanceCents: z.number().int().nonnegative().nullable().optional(),
+    creditLimitCents: z.number().int().nonnegative().nullable().optional(),
+    openedOn: z.string().nullable().optional(),
+    dateReported: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    paymentHistory: z.array(z.record(z.unknown())).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const db = getDb();
+  const existing = db
+    .prepare(`SELECT * FROM credit_accounts WHERE id = ? AND user_id = ?`)
+    .get(req.params.id, req.user!.id) as Record<string, unknown> | undefined;
+  if (!existing) {
+    res.status(404).json({ error: "Account not found" });
+    return;
+  }
+  const d = parsed.data;
+  const ts = new Date().toISOString();
+  db.prepare(
+    `UPDATE credit_accounts SET
+      creditor_name = COALESCE(?, creditor_name),
+      account_type = COALESCE(?, account_type),
+      account_status = COALESCE(?, account_status),
+      balance_cents = COALESCE(?, balance_cents),
+      bureau = COALESCE(?, bureau),
+      is_collection = COALESCE(?, is_collection),
+      account_number_last4 = COALESCE(?, account_number_last4),
+      high_balance_cents = COALESCE(?, high_balance_cents),
+      credit_limit_cents = COALESCE(?, credit_limit_cents),
+      opened_on = COALESCE(?, opened_on),
+      date_reported = COALESCE(?, date_reported),
+      notes = COALESCE(?, notes),
+      payment_history_json = COALESCE(?, payment_history_json),
+      updated_at = ?
+     WHERE id = ? AND user_id = ?`,
+  ).run(
+    d.creditorName ?? null,
+    d.accountType ?? null,
+    d.accountStatus ?? null,
+    d.balanceCents ?? null,
+    d.bureau ?? null,
+    d.isCollection === undefined ? null : d.isCollection ? 1 : 0,
+    d.accountNumberLast4 ?? null,
+    d.highBalanceCents === undefined ? null : d.highBalanceCents,
+    d.creditLimitCents === undefined ? null : d.creditLimitCents,
+    d.openedOn === undefined ? null : d.openedOn,
+    d.dateReported === undefined ? null : d.dateReported,
+    d.notes === undefined ? null : d.notes,
+    d.paymentHistory ? JSON.stringify(d.paymentHistory) : null,
+    ts,
+    req.params.id,
+    req.user!.id,
+  );
+  db.prepare(
+    `INSERT INTO account_history_events (id, account_id, user_id, event_type, event_on, notes, created_at)
+     VALUES (?, ?, ?, 'updated', ?, 'Account fields updated in workspace', ?)`,
+  ).run(uuid(), req.params.id, req.user!.id, ts.slice(0, 10), ts);
+  res.json({ ok: true, updatedAt: ts });
+});
+
 accountsRouter.post("/:id/history", requireAuth, (req, res) => {
   const schema = z.object({
     eventType: z.string().min(1),

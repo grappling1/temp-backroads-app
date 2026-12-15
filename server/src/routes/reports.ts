@@ -300,6 +300,21 @@ reportsRouter.post("/:id/confirm", requireAuth, (req, res) => {
     res.status(404).json({ error: "Report not found" });
     return;
   }
+  if (report.customer_confirmed) {
+    const existingCount = (
+      db
+        .prepare(`SELECT COUNT(*) AS c FROM credit_accounts WHERE user_id = ? AND source_report_id = ?`)
+        .get(req.user!.id, req.params.id) as { c: number }
+    ).c;
+    res.json({
+      ok: true,
+      status: "confirmed",
+      importedAccounts: existingCount,
+      alreadyConfirmed: true,
+      message: "Report was already confirmed. No duplicate account import performed.",
+    });
+    return;
+  }
   const ts = new Date().toISOString();
   db.prepare(
     `UPDATE credit_reports SET customer_confirmed = 1, customer_confirmed_at = ?, status = 'confirmed', scan_notes = ? WHERE id = ?`,

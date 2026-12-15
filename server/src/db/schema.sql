@@ -175,6 +175,16 @@ CREATE TABLE IF NOT EXISTS dispute_cases (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS dispute_evidence_files (
+  id TEXT PRIMARY KEY,
+  dispute_id TEXT NOT NULL REFERENCES dispute_cases(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  evidence_label TEXT NOT NULL,
+  notes TEXT,
+  attached_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS cross_bureau_flags (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -1,8 +1,10 @@
 import { Router } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { v4 as uuid } from "uuid";
 import { requireAuth } from "../middleware/auth.js";
 import { getDb } from "../db/connection.js";
+import { getStorageAdapter } from "../adapters/storage.js";
 import {
   LEGITIMATE_DISPUTE_CATEGORIES,
   PACKAGE_ALLOWANCES,
@@ -11,8 +13,14 @@ import {
   type PackageAllowance,
 } from "../services/disputeCategories.js";
 import { draftDisputeLetter } from "../services/letterDrafts.js";
+import { METRO2_FIELD_CATALOG, sanitizeMetro2Fields } from "../services/metro2Fields.js";
 
 export const disputesRouter = Router();
+
+const evidenceUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 function fingerprint(userId: string, accountId: string | null | undefined, category: string, bureau?: string | null) {
   return [userId, accountId || "none", category, bureau || "any"].join("|").toLowerCase();
@@ -23,6 +31,14 @@ disputesRouter.get("/categories", (_req, res) => {
     categories: LEGITIMATE_DISPUTE_CATEGORIES,
     notice:
       "Only legitimate dispute categories are available. The system will not invent errors or identity-theft claims.",
+  });
+});
+
+disputesRouter.get("/metro2-fields", (_req, res) => {
+  res.json({
+    fields: METRO2_FIELD_CATALOG,
+    notice:
+      "Metro 2–oriented fields support in-platform case tracking and letter context only. Saving them does not submit to any bureau.",
   });
 });
 
@@ -116,6 +132,7 @@ disputesRouter.get("/:id", requireAuth, (req, res) => {
     res.status(404).json({ error: "Not found" });
     return;
   }
+  const evidenceFiles = listEvidenceFiles(String(c.id), req.user!.id);
   res.json({
     case: {
       id: c.id,
@@ -127,6 +144,7 @@ disputesRouter.get("/:id", requireAuth, (req, res) => {
       customerStatement: c.customer_statement,
       evidenceRequested: JSON.parse(String(c.evidence_requested_json || "[]")),
       evidenceProvided: JSON.parse(String(c.evidence_provided_json || "[]")),
+      evidenceFiles,
       letterSubject: c.letter_subject,
       letterBody: c.letter_body,
       packageId: c.package_id,
@@ -141,6 +159,7 @@ disputesRouter.get("/:id", requireAuth, (req, res) => {
       createdAt: c.created_at,
       updatedAt: c.updated_at,
     },
+    metro2Catalog: METRO2_FIELD_CATALOG,
     liveSubmission: false,
   });
 });
@@ -161,6 +180,7 @@ disputesRouter.post("/", requireAuth, (req, res) => {
     res.status(400).json({ error: parsed.error.flatten() });
     return;
   }
+  const metro2 = sanitizeMetro2Fields(parsed.data.metro2Fields);
   if (!isLegitimateCategory(parsed.data.category)) {
     res.status(400).json({
       error: "Category is not a legitimate dispute reason available in this product.",
@@ -274,7 +294,7 @@ disputesRouter.post("/", requireAuth, (req, res) => {
     letter.body,
     parsed.data.packageId || null,
     fp,
-    JSON.stringify(parsed.data.metro2Fields || {}),
+    JSON.stringify(metro2),
     due,
     ts,
     ts,
@@ -368,6 +388,10 @@ disputesRouter.patch("/:id", requireAuth, (req, res) => {
     }
   }
 
+  const metro2Json = parsed.data.metro2Fields
+    ? JSON.stringify(sanitizeMetro2Fields(parsed.data.metro2Fields))
+    : null;
+
   db.prepare(
     `UPDATE dispute_cases SET
       customer_statement = ?, evidence_provided_json = ?, summary = COALESCE(?, summary),
@@ -382,15 +406,127 @@ disputesRouter.patch("/:id", requireAuth, (req, res) => {
     parsed.data.summary || null,
     parsed.data.outcomeNotes || null,
     parsed.data.bureauResponseReceivedOn || null,
-    parsed.data.metro2Fields ? JSON.stringify(parsed.data.metro2Fields) : null,
+    metro2Json,
     letterSubject,
     letterBody,
     new Date().toISOString(),
     req.params.id,
     req.user!.id,
   );
-  res.json({ ok: true, letterRegenerated: Boolean(parsed.data.customerStatement || parsed.data.evidenceProvided) });
+  res.json({
+    ok: true,
+    letterRegenerated: Boolean(parsed.data.customerStatement || parsed.data.evidenceProvided),
+    metro2Updated: Boolean(metro2Json),
+  });
 });
+
+disputesRouter.get("/:id/evidence", requireAuth, (req, res) => {
+  const existing = getDb()
+    .prepare(`SELECT id FROM dispute_cases WHERE id = ? AND user_id = ?`)
+    .get(req.params.id, req.user!.id);
+  if (!existing) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  res.json({
+    files: listEvidenceFiles(req.params.id, req.user!.id),
+    notice: "Evidence files are stored as untrusted uploads and linked to the dispute case only.",
+  });
+});
+
+disputesRouter.post("/:id/evidence", requireAuth, evidenceUpload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: "Evidence file required" });
+      return;
+    }
+    const evidenceLabel = String(req.body.evidenceLabel || "").trim();
+    if (!evidenceLabel) {
+      res.status(400).json({ error: "evidenceLabel required (matches a requested evidence checklist item)" });
+      return;
+    }
+    const db = getDb();
+    const existing = db
+      .prepare(`SELECT id, evidence_provided_json, evidence_requested_json FROM dispute_cases WHERE id = ? AND user_id = ?`)
+      .get(req.params.id, req.user!.id) as
+      | { id: string; evidence_provided_json: string; evidence_requested_json: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: "Not found" });
+      return;
+    }
+
+    const stored = await getStorageAdapter().save(req.file, "dispute_evidence");
+    const docId = uuid();
+    const linkId = uuid();
+    const ts = new Date().toISOString();
+
+    db.prepare(
+      `INSERT INTO documents (id, user_id, category, original_filename, stored_path, mime_type, size_bytes, untrusted, created_at)
+       VALUES (?, ?, 'dispute_evidence', ?, ?, ?, ?, 1, ?)`,
+    ).run(docId, req.user!.id, stored.originalFilename, stored.storedPath, stored.mimeType, stored.sizeBytes, ts);
+
+    db.prepare(
+      `INSERT INTO dispute_evidence_files (id, dispute_id, document_id, user_id, evidence_label, notes, attached_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(linkId, req.params.id, docId, req.user!.id, evidenceLabel, String(req.body.notes || "") || null, ts);
+
+    const provided = new Set(JSON.parse(String(existing.evidence_provided_json || "[]")) as string[]);
+    provided.add(evidenceLabel);
+    db.prepare(
+      `UPDATE dispute_cases SET evidence_provided_json = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+    ).run(JSON.stringify([...provided]), ts, req.params.id, req.user!.id);
+
+    res.status(201).json({
+      id: linkId,
+      documentId: docId,
+      evidenceLabel,
+      originalFilename: stored.originalFilename,
+      untrusted: true,
+      evidenceProvided: [...provided],
+      message: "Evidence file linked to dispute case. Still not a live bureau submission.",
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : "Evidence upload failed" });
+  }
+});
+
+disputesRouter.delete("/:id/evidence/:linkId", requireAuth, (req, res) => {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT id, document_id AS documentId, evidence_label AS evidenceLabel
+       FROM dispute_evidence_files WHERE id = ? AND dispute_id = ? AND user_id = ?`,
+    )
+    .get(req.params.linkId, req.params.id, req.user!.id) as
+    | { id: string; documentId: string; evidenceLabel: string }
+    | undefined;
+  if (!row) {
+    res.status(404).json({ error: "Evidence link not found" });
+    return;
+  }
+  db.prepare(`DELETE FROM dispute_evidence_files WHERE id = ?`).run(row.id);
+  // Keep the underlying document row for audit; only unlink from dispute.
+  res.json({ ok: true, unlinked: row.id, documentPreserved: true });
+});
+
+function listEvidenceFiles(disputeId: string, userId: string) {
+  return getDb()
+    .prepare(
+      `SELECT e.id, e.evidence_label AS evidenceLabel, e.notes, e.attached_at AS attachedAt,
+              e.document_id AS documentId, d.original_filename AS originalFilename,
+              d.mime_type AS mimeType, d.size_bytes AS sizeBytes, d.untrusted
+       FROM dispute_evidence_files e
+       JOIN documents d ON d.id = e.document_id
+       WHERE e.dispute_id = ? AND e.user_id = ?
+       ORDER BY e.attached_at DESC`,
+    )
+    .all(disputeId, userId)
+    .map((f: Record<string, unknown>) => ({
+      ...f,
+      untrusted: Boolean(f.untrusted),
+    }));
+}
 
 disputesRouter.patch("/:id/status", requireAuth, (req, res) => {
   const status = String(req.body.status || "");

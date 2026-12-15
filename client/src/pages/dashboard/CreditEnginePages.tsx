@@ -424,7 +424,9 @@ export function DisputesPage() {
   const [categories, setCategories] = useState<Array<Record<string, unknown>>>([]);
   const [packages, setPackages] = useState<Array<Record<string, unknown>>>([]);
   const [accounts, setAccounts] = useState<Array<Record<string, unknown>>>([]);
+  const [metro2Catalog, setMetro2Catalog] = useState<Array<Record<string, unknown>>>([]);
   const [selected, setSelected] = useState<Record<string, unknown> | null>(null);
+  const [metro2Draft, setMetro2Draft] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [form, setForm] = useState({
     category: "inaccurate_balance",
@@ -436,16 +438,18 @@ export function DisputesPage() {
   });
 
   async function load() {
-    const [cat, pkg, list, accts] = await Promise.all([
+    const [cat, pkg, list, accts, metro] = await Promise.all([
       api<{ categories: Array<Record<string, unknown>> }>("/api/disputes/categories"),
       api<{ packages: Array<Record<string, unknown>> }>("/api/disputes/packages"),
       api<{ cases: Array<Record<string, unknown>> }>("/api/disputes"),
       api<{ accounts: Array<Record<string, unknown>> }>("/api/accounts"),
+      api<{ fields: Array<Record<string, unknown>> }>("/api/disputes/metro2-fields"),
     ]);
     setCategories(cat.categories);
     setPackages(pkg.packages);
     setCases(list.cases);
     setAccounts(accts.accounts);
+    setMetro2Catalog(metro.fields);
   }
 
   useEffect(() => {
@@ -477,19 +481,71 @@ export function DisputesPage() {
       );
       setForm((f) => ({ ...f, customerStatement: "", evidenceProvided: [] }));
       await load();
-      const detail = await api<{ case: Record<string, unknown> }>(`/api/disputes/${data.id}`);
-      setSelected(detail.case);
+      await openCase(data.id);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Failed");
     }
   }
 
   async function openCase(id: string) {
-    const detail = await api<{ case: Record<string, unknown> }>(`/api/disputes/${id}`);
+    const detail = await api<{
+      case: Record<string, unknown>;
+      metro2Catalog?: Array<Record<string, unknown>>;
+    }>(`/api/disputes/${id}`);
     setSelected(detail.case);
+    const fields = (detail.case.metro2Fields || {}) as Record<string, string>;
+    setMetro2Draft({ ...fields });
+    if (detail.metro2Catalog?.length) setMetro2Catalog(detail.metro2Catalog);
+  }
+
+  async function saveMetro2() {
+    if (!selected?.id) return;
+    await api(`/api/disputes/${String(selected.id)}`, {
+      method: "PATCH",
+      json: { metro2Fields: metro2Draft },
+    });
+    setMessage("Metro 2 fields saved for in-platform tracking only.");
+    await openCase(String(selected.id));
+  }
+
+  async function setStatus(status: string) {
+    if (!selected?.id) return;
+    try {
+      const data = await api<{ message?: string }>(`/api/disputes/${String(selected.id)}/status`, {
+        method: "PATCH",
+        json: { status },
+      });
+      setMessage(data.message || `Status set to ${status}`);
+      await load();
+      await openCase(String(selected.id));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Status update failed");
+    }
+  }
+
+  async function uploadEvidence(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!selected?.id) return;
+    const fd = new FormData(e.currentTarget);
+    const token = localStorage.getItem("tci_token");
+    const res = await fetch(`/api/disputes/${String(selected.id)}/evidence`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setMessage(data.error || "Evidence upload failed");
+      return;
+    }
+    setMessage(data.message || "Evidence linked");
+    e.currentTarget.reset();
+    await load();
+    await openCase(String(selected.id));
   }
 
   const selectedCategory = categories.find((c) => c.id === form.category);
+  const evidenceFiles = (selected?.evidenceFiles as Array<Record<string, unknown>> | undefined) || [];
 
   return (
     <>
@@ -586,7 +642,7 @@ export function DisputesPage() {
         </div>
         {selectedCategory && (
           <fieldset style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "0.85rem", marginBottom: "1rem" }}>
-            <legend>Evidence</legend>
+            <legend>Evidence checklist</legend>
             <p className="muted" style={{ marginTop: 0 }}>
               Requested: {(selectedCategory.requiresEvidence as string[]).join(", ")}
             </p>
@@ -638,6 +694,19 @@ export function DisputesPage() {
                 <strong>{String(selected.category)}</strong> · {String(selected.status)} · due{" "}
                 {String(selected.bureauResponseDueOn || "—")}
               </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginBottom: "0.75rem" }}>
+                {["draft", "evidence_needed", "ready", "submitted", "in_review", "closed"].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="btn btn-ghost-dark"
+                    style={{ minHeight: 30, padding: "0.2rem 0.55rem" }}
+                    onClick={() => void setStatus(s)}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
               <p className="muted">{String(selected.customerStatement || "")}</p>
               <h4>{String(selected.letterSubject || "Letter")}</h4>
               <pre
@@ -651,6 +720,62 @@ export function DisputesPage() {
               >
                 {String(selected.letterBody || "No letter draft yet")}
               </pre>
+
+              <h4>Evidence files</h4>
+              {evidenceFiles.length === 0 ? (
+                <p className="muted">No files linked yet.</p>
+              ) : (
+                <ul>
+                  {evidenceFiles.map((f) => (
+                    <li key={String(f.id)}>
+                      {String(f.evidenceLabel)} · {String(f.originalFilename)} · untrusted
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form onSubmit={uploadEvidence} style={{ marginBottom: "1rem" }}>
+                <div className="field">
+                  <label htmlFor="evidenceLabel">Evidence label</label>
+                  <select id="evidenceLabel" name="evidenceLabel" required defaultValue="">
+                    <option value="" disabled>
+                      Select checklist item
+                    </option>
+                    {((selected.evidenceRequested as string[]) || []).map((ev) => (
+                      <option key={ev} value={ev}>
+                        {ev}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="evidenceFile">File</label>
+                  <input id="evidenceFile" name="file" type="file" required />
+                </div>
+                <button className="btn btn-ghost-dark" type="submit">
+                  Link evidence file
+                </button>
+              </form>
+
+              <h4>Metro 2 field editor</h4>
+              <p className="muted">In-platform tracking only — does not submit to bureaus.</p>
+              <div className="grid-2">
+                {metro2Catalog.map((field) => (
+                  <div className="field" key={String(field.key)}>
+                    <label htmlFor={`m2-${String(field.key)}`}>{String(field.label)}</label>
+                    <input
+                      id={`m2-${String(field.key)}`}
+                      value={metro2Draft[String(field.key)] || ""}
+                      onChange={(e) =>
+                        setMetro2Draft((prev) => ({ ...prev, [String(field.key)]: e.target.value }))
+                      }
+                      placeholder={String(field.group)}
+                    />
+                  </div>
+                ))}
+              </div>
+              <button className="btn btn-gold" type="button" onClick={() => void saveMetro2()}>
+                Save Metro 2 fields
+              </button>
               <p className="muted">Draft only — no live bureau submission.</p>
             </>
           )}

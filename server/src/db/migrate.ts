@@ -82,6 +82,8 @@ function ensureLegacyColumns(): void {
     ensureColumn("debt_validations", "validation_received_at", "validation_received_at TEXT");
     ensureColumn("debt_validations", "tracking_notes", "tracking_notes TEXT");
   }
+
+  // dispute_evidence_files is created via schema.sql CREATE TABLE IF NOT EXISTS
 }
 
 export function migrate(): void {
