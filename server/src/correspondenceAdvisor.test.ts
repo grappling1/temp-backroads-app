@@ -24,6 +24,10 @@ async function loginDemo() {
 test.before(() => {
   process.env.JWT_SECRET = "test-secret";
   process.env.DEMO_MODE = "true";
+  process.env.LIVE_AI_SPEND = "false";
+  process.env.LIVE_MAIL_SEND = "false";
+  delete process.env.AI_ADAPTER;
+  delete process.env.AI_PROVIDER;
   resetDbForTests(tmpDb);
   seed();
 });
@@ -191,14 +195,15 @@ test("AI advisor with context, usage tracking, convert recommendation", async ()
     .set("Authorization", `Bearer ${token}`);
   assert.equal(playbook.status, 200);
   assert.ok(playbook.body.recommendations.length >= 1);
-  assert.match(String(playbook.body.disclaimer), /Mock AI/i);
+  assert.match(String(playbook.body.disclaimer), /LIVE_AI_SPEND|not legal/i);
 
   const advise = await request(app)
     .post("/api/ai/advise")
     .set("Authorization", `Bearer ${token}`)
     .send({ context: "advisor", question: "Help with budget recovery", useCustomerContext: true });
   assert.equal(advise.status, 200);
-  assert.equal(advise.body.provider, "mock");
+  assert.equal(advise.body.provider, "openai");
+  assert.equal(advise.body.liveSpend, false);
   assert.ok(advise.body.id);
   assert.ok(advise.body.context.accountCount >= 1);
 

@@ -8,7 +8,7 @@ import { getDb } from "../db/connection.js";
 export const aiRouter = Router();
 
 const DISCLAIMER =
-  "Mock AI only. Not legal, credit, tax, or financial advice. Recommendations require customer approval before becoming workflows. No live bureau/creditor actions.";
+  "Not legal, credit, tax, or financial advice. OpenAI path is production-capable but LIVE_AI_SPEND gated. Recommendations require customer approval before becoming workflows. No live bureau/creditor actions.";
 
 function buildCustomerContext(userId: string) {
   const db = getDb();
@@ -131,7 +131,11 @@ aiRouter.get("/usage", requireAuth, (req, res) => {
       recommendations: JSON.parse(String(r.recommendations || "[]")),
       convertedWorkflow: r.convertedWorkflow ? JSON.parse(String(r.convertedWorkflow)) : null,
     }));
-  res.json({ usage: rows, provider: "mock" });
+  res.json({
+    usage: rows,
+    provider: process.env.AI_ADAPTER || process.env.AI_PROVIDER || "openai",
+    liveSpend: false,
+  });
 });
 
 aiRouter.get("/manual-playbook", requireAuth, (req, res) => {
