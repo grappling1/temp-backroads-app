@@ -83,7 +83,8 @@ test("report upload extracts with confidence and source pages", async () => {
     .field("annualCreditReportNoticeAck", "true")
     .attach("file", Buffer.from("%PDF-1.4 mock"), "experian-report.pdf");
   assert.equal(res.status, 201);
-  assert.equal(res.body.extraction.provider, "mock-ocr");
+  assert.match(String(res.body.extraction.provider), /ocr|pdf/i);
+  assert.equal(res.body.extraction.liveOcr, false);
   assert.ok(res.body.extraction.accounts[0].confidence > 0);
   assert.ok(res.body.extraction.accounts[0].sourcePage >= 1);
 

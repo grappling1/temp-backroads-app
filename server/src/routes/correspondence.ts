@@ -104,11 +104,14 @@ correspondenceRouter.get("/templates", (_req, res) => {
 correspondenceRouter.get("/mail-providers", (_req, res) => {
   res.json({
     providers: [
-      { id: "mock", label: "Mock physical/certified mail", live: false, active: true },
-      { id: "lob", label: "Lob (stub)", live: false, active: false },
-      { id: "letterstream", label: "LetterStream (stub)", live: false, active: false },
+      { id: "mock", label: "Mock email / physical mail", live: false, active: true },
+      { id: "resend-stub", label: "Resend (email stub)", live: false, active: false },
+      { id: "lob", label: "Lob (physical stub)", live: false, active: false },
+      { id: "letterstream", label: "LetterStream (physical stub)", live: false, active: false },
     ],
-    notice: "Only the mock provider can queue sends. Lob/LetterStream are adapter stubs until authorized.",
+    liveMail: false,
+    notice:
+      "Mock queues only. Resend/Lob/LetterStream are adapter stubs until LIVE_MAIL_SEND is owner-authorized. No actual external sends.",
   });
 });
 

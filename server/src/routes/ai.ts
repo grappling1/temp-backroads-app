@@ -175,10 +175,21 @@ aiRouter.post("/advise", requireAuth, async (req, res) => {
   const adapter = await getAiAdapter().advise({
     context: parsed.data.context,
     question: parsed.data.question || derived.insight,
+    userId: req.user!.id,
+    structured: true,
   });
 
+  if (adapter.rateLimit && adapter.rateLimit.remaining < 0) {
+    res.status(429).json({ error: "AI rate limit exceeded", rateLimit: adapter.rateLimit, liveSpend: false });
+    return;
+  }
+  if (adapter.insight.includes("rate limit reached")) {
+    res.status(429).json({ error: adapter.insight, rateLimit: adapter.rateLimit, liveSpend: false });
+    return;
+  }
+
   const insight = parsed.data.question
-    ? `${derived.insight} (Mock response to: “${parsed.data.question.slice(0, 160)}”)`
+    ? `${derived.insight} (Response to: “${parsed.data.question.slice(0, 160)}”)`
     : derived.insight;
   const id = uuid();
   getDb()
@@ -203,6 +214,10 @@ aiRouter.post("/advise", requireAuth, async (req, res) => {
     recommendations: derived.recommendations,
     context: ctx,
     disclaimer: DISCLAIMER,
+    redacted: adapter.redacted,
+    liveSpend: false,
+    rateLimit: adapter.rateLimit || null,
+    structured: adapter.structured || null,
   });
 });
 

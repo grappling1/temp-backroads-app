@@ -42,6 +42,27 @@ disputesRouter.get("/metro2-fields", (_req, res) => {
   });
 });
 
+disputesRouter.get("/lifecycle", (_req, res) => {
+  res.json({
+    statuses: [
+      "draft",
+      "evidence_needed",
+      "ready",
+      "customer_authorized",
+      "submitted",
+      "awaiting_bureau",
+      "in_review",
+      "result_recorded",
+      "closed",
+      "completed",
+      "cancelled",
+    ],
+    liveExternalSubmit: false,
+    notice:
+      "Full in-platform dispute lifecycle. 'submitted' / 'awaiting_bureau' are tracking states only — Treydora never auto-submits to bureaus.",
+  });
+});
+
 disputesRouter.get("/packages", requireAuth, (req, res) => {
   const packages = getDb()
     .prepare(
@@ -547,11 +568,24 @@ function listEvidenceFiles(disputeId: string, userId: string) {
     }));
 }
 
+const DISPUTE_LIFECYCLE = [
+  "draft",
+  "evidence_needed",
+  "ready",
+  "customer_authorized",
+  "submitted",
+  "awaiting_bureau",
+  "in_review",
+  "result_recorded",
+  "closed",
+  "completed",
+  "cancelled",
+] as const;
+
 disputesRouter.patch("/:id/status", requireAuth, (req, res) => {
   const status = String(req.body.status || "");
-  const allowed = ["draft", "evidence_needed", "ready", "submitted", "in_review", "closed", "completed", "cancelled"];
-  if (!allowed.includes(status)) {
-    res.status(400).json({ error: "Invalid status" });
+  if (!(DISPUTE_LIFECYCLE as readonly string[]).includes(status)) {
+    res.status(400).json({ error: "Invalid status", allowed: DISPUTE_LIFECYCLE });
     return;
   }
   const db = getDb();
@@ -563,7 +597,7 @@ disputesRouter.patch("/:id/status", requireAuth, (req, res) => {
     return;
   }
 
-  if (status === "ready" || status === "submitted") {
+  if (["ready", "customer_authorized", "submitted", "awaiting_bureau"].includes(status)) {
     const requested = JSON.parse(String(existing.evidence_requested_json || "[]")) as string[];
     const provided = JSON.parse(String(existing.evidence_provided_json || "[]")) as string[];
     const missing = requested.filter((e) => !provided.includes(e));
@@ -581,20 +615,48 @@ disputesRouter.patch("/:id/status", requireAuth, (req, res) => {
     }
   }
 
-  db.prepare(`UPDATE dispute_cases SET status = ?, updated_at = ? WHERE id = ? AND user_id = ?`).run(
-    status,
-    new Date().toISOString(),
-    req.params.id,
-    req.user!.id,
-  );
+  if (status === "submitted" || status === "awaiting_bureau") {
+    if (existing.status !== "customer_authorized" && existing.status !== "ready" && existing.status !== "submitted") {
+      // Allow ready → customer_authorized → submitted path; also tolerate ready → submitted with notice
+      if (existing.status !== "customer_authorized" && status === "awaiting_bureau") {
+        res.status(400).json({
+          error: "Move through customer_authorized / submitted before awaiting_bureau tracking.",
+        });
+        return;
+      }
+    }
+  }
+
+  const ts = new Date().toISOString();
+  const due =
+    status === "awaiting_bureau" && !existing.bureau_response_due_on
+      ? new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().slice(0, 10)
+      : existing.bureau_response_due_on;
+
+  db.prepare(
+    `UPDATE dispute_cases SET status = ?, bureau_response_due_on = COALESCE(?, bureau_response_due_on), updated_at = ?
+     WHERE id = ? AND user_id = ?`,
+  ).run(status, due ?? null, ts, req.params.id, req.user!.id);
+
+  if (status === "result_recorded" && req.body.outcomeNotes) {
+    db.prepare(`UPDATE dispute_cases SET outcome_notes = ?, bureau_response_received_on = ?, updated_at = ? WHERE id = ?`).run(
+      String(req.body.outcomeNotes).slice(0, 4000),
+      ts.slice(0, 10),
+      ts,
+      req.params.id,
+    );
+  }
 
   res.json({
     id: req.params.id,
     status,
     liveSubmission: false,
+    externalSubmitAuthorized: false,
     message:
-      status === "submitted"
-        ? "Marked submitted in-platform only. No live bureau or regulator submission occurred."
-        : undefined,
+      status === "submitted" || status === "awaiting_bureau"
+        ? "In-platform tracking only. No live bureau or regulator submission occurred."
+        : status === "customer_authorized"
+          ? "Customer authorized the dispute package for in-platform tracking. Still not an external submit."
+          : undefined,
   });
 });

@@ -1,7 +1,11 @@
 /**
- * Mock OCR / report extraction.
- * Never scrapes bureaus. Operates only on customer-uploaded bytes metadata.
+ * Credit-report extraction adapter.
+ * Default: local PDF text + heuristics + mock enrichment.
+ * Cloud OCR (Textract / Document AI) stubs are gated — no live spend.
  */
+
+import { detectBureauFormat, heuristicAccountsFromText } from "../services/bureauFormats.js";
+import { extractPdfText, looksLikePdf } from "../services/pdfText.js";
 
 export type ExtractedField = {
   fieldKey: string;
@@ -35,14 +39,22 @@ export type ExtractionResult = {
   personalInfo: ExtractedField[];
   accounts: ExtractedAccount[];
   scores: Array<{ bureau: string; score: number; confidence: number; sourcePage: number }>;
+  bureauDetection?: ReturnType<typeof detectBureauFormat>;
+  pdfText?: { pageCount: number; truncated: boolean; charCount: number } | null;
+  liveOcr: false;
 };
 
+export interface OcrExtractInput {
+  filename: string;
+  mimeType: string;
+  bureauHint?: string | null;
+  buffer?: Buffer | null;
+}
+
 export interface OcrAdapter {
-  extractCreditReport(input: {
-    filename: string;
-    mimeType: string;
-    bureauHint?: string | null;
-  }): Promise<ExtractionResult>;
+  name: string;
+  live: boolean;
+  extractCreditReport(input: OcrExtractInput): Promise<ExtractionResult>;
 }
 
 function mockFromFilename(filename: string, bureauHint?: string | null): ExtractionResult {
@@ -122,7 +134,7 @@ function mockFromFilename(filename: string, bureauHint?: string | null): Extract
     provider: "mock-ocr",
     status: "extracted",
     disclaimer:
-      "Mock extraction only. Values are illustrative and must be customer-corrected before any external use. Not a live bureau pull.",
+      "Mock extraction only. Values are illustrative and must be customer-corrected before any external use. Not a live bureau pull. Upload-without-purchase: customers may upload reports they already obtained (e.g. AnnualCreditReport.com).",
     personalInfo: [
       { fieldKey: "name", label: "Name on report", value: "Alex Demo", confidence: 0.92, sourcePage: 1 },
       { fieldKey: "address", label: "Address", value: "100 Wall St, New York, NY", confidence: 0.87, sourcePage: 1 },
@@ -136,15 +148,148 @@ function mockFromFilename(filename: string, bureauHint?: string | null): Extract
         sourcePage: 2,
       },
     ],
+    liveOcr: false,
   };
 }
 
+function parseBalanceCents(hint: string | null): number {
+  if (!hint) return 0;
+  const n = Number(String(hint).replace(/,/g, ""));
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+
+async function extractWithPdfHeuristics(input: OcrExtractInput): Promise<ExtractionResult> {
+  const base = mockFromFilename(input.filename, input.bureauHint);
+  if (!input.buffer || !looksLikePdf(input.mimeType, input.filename)) {
+    return { ...base, provider: "mock-ocr+filename", pdfText: null };
+  }
+
+  try {
+    const pdf = await extractPdfText(input.buffer);
+    const detection = detectBureauFormat(pdf.text, input.filename);
+    const bureau = input.bureauHint || (detection.bureau === "unknown" ? base.scores[0]?.bureau : detection.bureau);
+    const heuristics = heuristicAccountsFromText(pdf.text);
+
+    const accounts: ExtractedAccount[] =
+      heuristics.length > 0
+        ? heuristics.slice(0, 8).map((h, idx) => ({
+            tempId: `pdf-acct-${idx + 1}`,
+            creditorName: h.creditorName,
+            accountType: /collection/i.test(h.creditorName) ? "collection" : "unknown",
+            accountStatus: /collection/i.test(h.creditorName) ? "collection" : "unknown",
+            balanceCents: parseBalanceCents(h.balanceHint),
+            isCollection: /collection/i.test(h.creditorName),
+            confidence: h.confidence,
+            sourcePage: h.sourcePage,
+            fields: [
+              {
+                fieldKey: "creditor_name",
+                label: "Creditor",
+                value: h.creditorName,
+                confidence: h.confidence,
+                sourcePage: h.sourcePage,
+                bureauHint: bureau,
+              },
+              ...(h.balanceHint
+                ? [
+                    {
+                      fieldKey: "balance",
+                      label: "Balance",
+                      value: h.balanceHint,
+                      confidence: h.confidence,
+                      sourcePage: h.sourcePage,
+                    } satisfies ExtractedField,
+                  ]
+                : []),
+            ],
+          }))
+        : base.accounts;
+
+    return {
+      provider: "pdf-parse+heuristics",
+      status: "extracted",
+      disclaimer:
+        "PDF text extracted locally with bureau heuristics. Customer must correct/confirm. Not a live bureau pull. Cloud OCR not used. Upload-without-purchase supported for reports the customer already has.",
+      personalInfo: base.personalInfo.map((p) => ({ ...p, confidence: Math.min(p.confidence, 0.7) })),
+      accounts,
+      scores: [
+        {
+          bureau: bureau || "unknown",
+          score: base.scores[0]?.score || 0,
+          confidence: detection.confidence * 0.5,
+          sourcePage: 1,
+        },
+      ],
+      bureauDetection: detection,
+      pdfText: { pageCount: pdf.pageCount, truncated: pdf.truncated, charCount: pdf.text.length },
+      liveOcr: false,
+    };
+  } catch (err) {
+    return {
+      ...base,
+      provider: "mock-ocr+pdf-fallback",
+      disclaimer: `${base.disclaimer} PDF parse failed (${err instanceof Error ? err.message : "error"}); fell back to mock enrichment.`,
+      pdfText: null,
+    };
+  }
+}
+
+export const localOcrAdapter: OcrAdapter = {
+  name: "local-pdf-heuristics",
+  live: false,
+  async extractCreditReport(input) {
+    return extractWithPdfHeuristics(input);
+  },
+};
+
+/** AWS Textract stub — no live API calls. */
+export const textractStubAdapter: OcrAdapter = {
+  name: "aws-textract-stub",
+  live: false,
+  async extractCreditReport(input) {
+    const local = await extractWithPdfHeuristics(input);
+    return {
+      ...local,
+      provider: "aws-textract-stub",
+      disclaimer:
+        "AWS Textract stub only. LIVE_OCR_SPEND is disabled — no Textract API calls or charges. Local PDF heuristics used instead.",
+      liveOcr: false,
+    };
+  },
+};
+
+/** Google Document AI stub — no live API calls. */
+export const documentAiStubAdapter: OcrAdapter = {
+  name: "google-document-ai-stub",
+  live: false,
+  async extractCreditReport(input) {
+    const local = await extractWithPdfHeuristics(input);
+    return {
+      ...local,
+      provider: "google-document-ai-stub",
+      disclaimer:
+        "Google Document AI stub only. LIVE_OCR_SPEND is disabled — no Document AI API calls or charges. Local PDF heuristics used instead.",
+      liveOcr: false,
+    };
+  },
+};
+
 export const mockOcrAdapter: OcrAdapter = {
+  name: "mock-ocr",
+  live: false,
   async extractCreditReport(input) {
     return mockFromFilename(input.filename, input.bureauHint);
   },
 };
 
-export function getOcrAdapter(): OcrAdapter {
-  return mockOcrAdapter;
+export function getOcrAdapter(provider?: string): OcrAdapter {
+  if (process.env.LIVE_OCR_SPEND === "true") {
+    // Still refuse until explicit provider wiring + owner auth — never spend by default.
+    console.warn("[ocr] LIVE_OCR_SPEND=true but no authorized live OCR credentials — using local/stub path.");
+  }
+  const name = (provider || process.env.OCR_ADAPTER || process.env.OCR_PROVIDER || "local").toLowerCase();
+  if (name === "mock") return mockOcrAdapter;
+  if (name === "textract" || name === "aws") return textractStubAdapter;
+  if (name === "documentai" || name === "google") return documentAiStubAdapter;
+  return localOcrAdapter;
 }

@@ -317,6 +317,8 @@ adminRouter.patch("/catalog/services/:id", requirePermission("admin.catalog.writ
 });
 
 adminRouter.get("/billing", requirePermission("admin.billing"), async (req, res) => {
+  const { getPaymentProcessorResearch } = await import("../adapters/payments.js");
+  const { physicalMailProviderResearch } = await import("../adapters/physicalMail.js");
   const plans = getDb()
     .prepare(
       `SELECT id, code, name, division, price_cents AS priceCents, interval, provisional,
@@ -332,19 +334,31 @@ adminRouter.get("/billing", requirePermission("admin.billing"), async (req, res)
   const mock = await getPaymentsAdapter("mock").createCheckoutSession({
     userId: req.user!.id,
     planId: plans[0]?.code || "foundation",
+    serviceDivision: "credit_repair",
+    chargeBeforeServiceDelivery: true,
+    jurisdictionCommerciallyApproved: false,
   });
   const stripeStub = await getPaymentsAdapter("stripe_stub").createCheckoutSession({
     userId: req.user!.id,
     planId: plans[0]?.code || "foundation",
+    serviceDivision: "platform",
+    chargeBeforeServiceDelivery: false,
+    jurisdictionCommerciallyApproved: false,
   });
   res.json({
     plans,
     processors: [
       { id: "mock", live: false, active: true, sample: mock },
       { id: "stripe_stub", live: false, active: false, sample: stripeStub },
+      { id: "adyen_stub", live: false, active: false },
+      { id: "braintree_stub", live: false, active: false },
     ],
+    processorResearch: getPaymentProcessorResearch(),
+    mailResearch: physicalMailProviderResearch(),
     livePayments: false,
-    notice: "Abstract payment processor only. No live Stripe products or checkout.",
+    liveMail: false,
+    notice:
+      "Abstract payment processor only. Eligibility is separate from checkout. Advance-fee rules block unsafe charges. No live Stripe products or checkout.",
   });
 });
 

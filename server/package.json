@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "test": "node --import tsx --test src/app.test.ts src/creditDispute.test.ts src/negotiationSettlement.test.ts src/correspondenceAdvisor.test.ts src/adminBilling.test.ts"
+    "test": "node --import tsx --test src/app.test.ts src/creditDispute.test.ts src/negotiationSettlement.test.ts src/correspondenceAdvisor.test.ts src/adminBilling.test.ts src/phase2.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -19,6 +19,7 @@
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.2",
+    "pdf-parse": "^2.4.5",
     "uuid": "^11.1.0",
     "zod": "^3.24.2"
   },

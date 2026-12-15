@@ -90,7 +90,21 @@ reportsRouter.post("/upload", requireAuth, upload.single("file"), async (req, re
       filename: stored.originalFilename,
       mimeType: stored.mimeType,
       bureauHint: bureau,
+      buffer: req.file.buffer,
     });
+
+    const scanNotes = [
+      extraction.disclaimer,
+      extraction.pdfText
+        ? `PDF text chars=${extraction.pdfText.charCount} pages=${extraction.pdfText.pageCount}`
+        : "No PDF text layer used",
+      extraction.bureauDetection
+        ? `Bureau detection=${extraction.bureauDetection.bureau} conf=${extraction.bureauDetection.confidence.toFixed(2)}`
+        : null,
+      "Upload-without-purchase: customer-provided report only. No bureau scrape. Live OCR spend gated.",
+    ]
+      .filter(Boolean)
+      .join(" | ");
 
     db.prepare(
       `INSERT INTO credit_reports (
@@ -101,11 +115,11 @@ reportsRouter.post("/upload", requireAuth, upload.single("file"), async (req, re
     ).run(
       reportId,
       req.user!.id,
-      bureau || extraction.scores[0]?.bureau || null,
+      bureau || extraction.scores[0]?.bureau || extraction.bureauDetection?.bureau || null,
       stored.originalFilename,
       stored.storedPath,
       stored.mimeType,
-      "Mock OCR complete. Customer must correct/confirm before external use. No bureau scrape.",
+      scanNotes,
       ts,
       JSON.stringify(extraction),
       extraction.provider,

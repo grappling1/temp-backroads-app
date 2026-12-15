@@ -2,7 +2,9 @@
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr;
-  background: var(--off-white);
+  background:
+    linear-gradient(180deg, rgba(247, 248, 250, 0.94) 0%, rgba(247, 248, 250, 0.98) 40%, var(--off-white) 100%),
+    url("/photography/financial-recovery.jpg") center top / cover no-repeat fixed;
 }
 
 .app-sidebar {

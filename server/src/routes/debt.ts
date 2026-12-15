@@ -281,6 +281,91 @@ debtRouter.post("/negotiations", requireAuth, (req, res) => {
   });
 });
 
+debtRouter.post("/negotiations/:id/authorize-outreach", requireAuth, async (req, res) => {
+  const schema = z.object({
+    acknowledgeNonbinding: z.boolean(),
+    acknowledgeNotLiveMail: z.boolean(),
+    recipientEmail: z.string().email().optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  if (!parsed.data.acknowledgeNonbinding || !parsed.data.acknowledgeNotLiveMail) {
+    res.status(400).json({
+      error: "Customer must acknowledge outreach is nonbinding and that live mail is not enabled.",
+    });
+    return;
+  }
+  const db = getDb();
+  const existing = db
+    .prepare(`SELECT * FROM negotiations WHERE id = ? AND user_id = ?`)
+    .get(req.params.id, req.user!.id) as Record<string, unknown> | undefined;
+  if (!existing) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (existing.requires_professional_review && existing.status === "referred_professional") {
+    res.status(400).json({ error: "Professional review required before outreach authorization." });
+    return;
+  }
+  if (!existing.outreach_body) {
+    res.status(400).json({ error: "Outreach draft missing." });
+    return;
+  }
+
+  const { getMailAdapter } = await import("../adapters/mail.js");
+  const to = parsed.data.recipientEmail || "creditor@example.invalid";
+  const sent = await getMailAdapter().send({
+    to,
+    subject: String(existing.outreach_subject || "Account discussion (nonbinding draft)"),
+    body: `${String(existing.outreach_body)}\n\n---\nNONBINDING DRAFT / MOCK SEND ONLY. Not an acceptance of terms. Customer pays creditors directly.`,
+  });
+
+  const ts = new Date().toISOString();
+  db.prepare(`UPDATE negotiations SET status = 'outreach_drafted', updated_at = ? WHERE id = ?`).run(ts, req.params.id);
+  const corrId = uuid();
+  db.prepare(
+    `INSERT INTO correspondence (
+      id, user_id, related_type, related_id, direction, subject, body, status, channel, recipient_email,
+      auth_record_json, mail_provider, mail_tracking_number, mail_status, updated_at, is_demo, created_at
+    ) VALUES (?, ?, 'negotiation', ?, 'outbound', ?, ?, 'authorized_sent', 'email', ?, ?, ?, ?, ?, ?, 0, ?)`,
+  ).run(
+    corrId,
+    req.user!.id,
+    req.params.id,
+    String(existing.outreach_subject || "Negotiation outreach"),
+    String(existing.outreach_body),
+    to,
+    JSON.stringify({
+      authorizedAt: ts,
+      nonbinding: true,
+      liveMail: false,
+      acceptsBindingTerms: false,
+      authorizesPayments: false,
+    }),
+    sent.provider,
+    sent.id,
+    sent.status,
+    ts,
+    ts,
+  );
+
+  res.json({
+    ok: true,
+    status: "outreach_drafted",
+    correspondenceId: corrId,
+    liveActions: false,
+    acceptsBindingTerms: false,
+    authorizesPayments: false,
+    liveMail: false,
+    mailProvider: sent.provider,
+    message:
+      "Nonbinding outreach authorized in-platform and queued to mock/stub mail only. Customer still must approve any binding terms; Treydora does not accept terms or authorize payments.",
+  });
+});
+
 debtRouter.post("/negotiations/:id/counteroffer", requireAuth, (req, res) => {
   const schema = z.object({
     amountCents: z.number().int().nonnegative(),

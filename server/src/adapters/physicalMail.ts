@@ -78,8 +78,44 @@ export const letterStreamAdapterStub: PhysicalMailAdapter = {
 };
 
 export function getPhysicalMailAdapter(provider?: string): PhysicalMailAdapter {
+  if (process.env.LIVE_MAIL_SEND === "true") {
+    console.warn("[physical-mail] LIVE_MAIL_SEND=true but live Lob/LetterStream are not authorized — using stub/mock.");
+  }
   const name = (provider || process.env.PHYSICAL_MAIL_PROVIDER || "mock").toLowerCase();
   if (name === "lob") return lobAdapterStub;
   if (name === "letterstream") return letterStreamAdapterStub;
   return mockPhysicalMailAdapter;
+}
+
+/** Provider research notes for commercial summary (no live sends). */
+export function physicalMailProviderResearch() {
+  return {
+    providers: [
+      {
+        id: "lob",
+        label: "Lob",
+        fit: "primary_candidate",
+        estimatedCost: "~$0.50–$1.50+/letter tiered; certified higher",
+        notes: "Strong API for PDF→print/mail + tracking. Adapter stubbed; requires owner auth before LIVE_MAIL_SEND.",
+        liveReady: false,
+      },
+      {
+        id: "letterstream",
+        label: "LetterStream",
+        fit: "alternative",
+        estimatedCost: "Per-piece batch pricing (varies by volume/certified)",
+        notes: "Batch-oriented fulfillment. Adapter stubbed; good for certified mail workflows once authorized.",
+        liveReady: false,
+      },
+      {
+        id: "mock",
+        label: "Mock physical mail",
+        fit: "active_dev",
+        estimatedCost: "$0",
+        notes: "Default — queues tracking IDs only.",
+        liveReady: false,
+      },
+    ],
+    liveMail: false,
+  };
 }
