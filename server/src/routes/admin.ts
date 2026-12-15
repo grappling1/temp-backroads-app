@@ -458,7 +458,7 @@ adminRouter.post("/jurisdictions/ensure-nationwide", requirePermission("admin.ju
     const info = insert.run(j.code, j.name, ts);
     inserted += info.changes;
   }
-  audit(req.user!.id, "jurisdictions.ensure_nationwide", "jurisdictions", null, { inserted });
+  audit(req.user!.id, "jurisdictions.ensure_nationwide", "jurisdictions", undefined, { inserted });
   res.json({
     ok: true,
     inserted,
@@ -702,7 +702,7 @@ adminRouter.post("/creditors/sync-from-accounts", requirePermission("admin.credi
       upserted += 1;
     }
   }
-  audit(req.user!.id, "creditors.sync_from_accounts", "creditors", null, { distinctNames: names.length, upserted });
+  audit(req.user!.id, "creditors.sync_from_accounts", "creditors", undefined, { distinctNames: names.length, upserted });
   res.json({
     ok: true,
     distinctNames: names.length,
