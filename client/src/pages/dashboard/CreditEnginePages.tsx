@@ -287,6 +287,24 @@ export function CreditAccountsPage() {
       }
     | null;
 
+  async function saveAccountEdit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const accountId = detail?.account?.id;
+    if (!accountId) return;
+    const fd = new FormData(e.currentTarget);
+    await api(`/api/accounts/${String(accountId)}`, {
+      method: "PATCH",
+      json: {
+        balanceCents: Math.round(Number(fd.get("balance") || 0) * 100),
+        accountStatus: String(fd.get("accountStatus") || "") || undefined,
+        notes: String(fd.get("notes") || "") || undefined,
+      },
+    });
+    setMessage("Account updated. History event recorded.");
+    await load();
+    await openAccount(String(accountId));
+  }
+
   return (
     <>
       <PageTitle
@@ -395,6 +413,45 @@ export function CreditAccountsPage() {
                 high ${((Number(detail.account.highBalanceCents) || 0) / 100).toLocaleString()} · limit $
                 {((Number(detail.account.creditLimitCents) || 0) / 100).toLocaleString()}
               </p>
+              <form onSubmit={saveAccountEdit} style={{ marginBottom: "1rem" }}>
+                <h4 style={{ marginTop: 0 }}>Edit account</h4>
+                <div className="grid-2">
+                  <div className="field">
+                    <label htmlFor="editBalance">Balance (USD)</label>
+                    <input
+                      id="editBalance"
+                      name="balance"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      defaultValue={(Number(detail.account.balanceCents) / 100).toFixed(2)}
+                      key={`bal-${String(detail.account.id)}-${String(detail.account.updatedAt)}`}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="editStatus">Status</label>
+                    <input
+                      id="editStatus"
+                      name="accountStatus"
+                      defaultValue={String(detail.account.accountStatus || "")}
+                      key={`st-${String(detail.account.id)}-${String(detail.account.updatedAt)}`}
+                    />
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="editNotes">Notes</label>
+                  <textarea
+                    id="editNotes"
+                    name="notes"
+                    rows={2}
+                    defaultValue={String(detail.account.notes || "")}
+                    key={`nt-${String(detail.account.id)}-${String(detail.account.updatedAt)}`}
+                  />
+                </div>
+                <button className="btn btn-ghost-dark" type="submit">
+                  Save account changes
+                </button>
+              </form>
               <h4>History</h4>
               <ul>
                 {detail.history.map((h) => (
@@ -541,6 +598,13 @@ export function DisputesPage() {
     setMessage(data.message || "Evidence linked");
     e.currentTarget.reset();
     await load();
+    await openCase(String(selected.id));
+  }
+
+  async function unlinkEvidence(linkId: string) {
+    if (!selected?.id) return;
+    await api(`/api/disputes/${String(selected.id)}/evidence/${linkId}`, { method: "DELETE" });
+    setMessage("Evidence file unlinked (document preserved for audit).");
     await openCase(String(selected.id));
   }
 
@@ -695,18 +759,23 @@ export function DisputesPage() {
                 {String(selected.bureauResponseDueOn || "—")}
               </p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginBottom: "0.75rem" }}>
-                {["draft", "evidence_needed", "ready", "submitted", "in_review", "closed"].map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className="btn btn-ghost-dark"
-                    style={{ minHeight: 30, padding: "0.2rem 0.55rem" }}
-                    onClick={() => void setStatus(s)}
-                  >
-                    {s}
-                  </button>
-                ))}
+                {["draft", "evidence_needed", "ready", "submitted", "in_review", "closed"].map((s) => {
+                  const active = String(selected.status) === s;
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      className={active ? "btn btn-gold" : "btn btn-ghost-dark"}
+                      style={{ minHeight: 30, padding: "0.2rem 0.55rem" }}
+                      aria-pressed={active}
+                      onClick={() => void setStatus(s)}
+                    >
+                      {s}
+                    </button>
+                  );
+                })}
               </div>
+              {message && <p className="muted">{message}</p>}
               <p className="muted">{String(selected.customerStatement || "")}</p>
               <h4>{String(selected.letterSubject || "Letter")}</h4>
               <pre
@@ -727,8 +796,16 @@ export function DisputesPage() {
               ) : (
                 <ul>
                   {evidenceFiles.map((f) => (
-                    <li key={String(f.id)}>
-                      {String(f.evidenceLabel)} · {String(f.originalFilename)} · untrusted
+                    <li key={String(f.id)} style={{ marginBottom: "0.35rem" }}>
+                      {String(f.evidenceLabel)} · {String(f.originalFilename)} · untrusted{" "}
+                      <button
+                        type="button"
+                        className="btn btn-ghost-dark"
+                        style={{ minHeight: 28, padding: "0.15rem 0.5rem" }}
+                        onClick={() => void unlinkEvidence(String(f.id))}
+                      >
+                        Unlink
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -751,6 +828,7 @@ export function DisputesPage() {
                   <label htmlFor="evidenceFile">File</label>
                   <input id="evidenceFile" name="file" type="file" required />
                 </div>
+                <p className="muted">Uploading the same label replaces the prior linked file.</p>
                 <button className="btn btn-ghost-dark" type="submit">
                   Link evidence file
                 </button>
@@ -768,7 +846,8 @@ export function DisputesPage() {
                       onChange={(e) =>
                         setMetro2Draft((prev) => ({ ...prev, [String(field.key)]: e.target.value }))
                       }
-                      placeholder={String(field.group)}
+                      placeholder={String(field.description || "")}
+                      title={String(field.description || "")}
                     />
                   </div>
                 ))}
@@ -776,6 +855,7 @@ export function DisputesPage() {
               <button className="btn btn-gold" type="button" onClick={() => void saveMetro2()}>
                 Save Metro 2 fields
               </button>
+              {message && <p className="muted">{message}</p>}
               <p className="muted">Draft only — no live bureau submission.</p>
             </>
           )}

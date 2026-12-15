@@ -456,6 +456,21 @@ disputesRouter.post("/:id/evidence", requireAuth, evidenceUpload.single("file"),
       return;
     }
 
+    const replace = String(req.body.replace || "true") !== "false";
+    let replaced = 0;
+    if (replace) {
+      const prior = db
+        .prepare(
+          `SELECT id FROM dispute_evidence_files WHERE dispute_id = ? AND user_id = ? AND evidence_label = ?`,
+        )
+        .all(req.params.id, req.user!.id, evidenceLabel) as Array<{ id: string }>;
+      const del = db.prepare(`DELETE FROM dispute_evidence_files WHERE id = ?`);
+      for (const row of prior) {
+        del.run(row.id);
+        replaced += 1;
+      }
+    }
+
     const stored = await getStorageAdapter().save(req.file, "dispute_evidence");
     const docId = uuid();
     const linkId = uuid();
@@ -483,8 +498,12 @@ disputesRouter.post("/:id/evidence", requireAuth, evidenceUpload.single("file"),
       evidenceLabel,
       originalFilename: stored.originalFilename,
       untrusted: true,
+      replacedPriorLinks: replaced,
       evidenceProvided: [...provided],
-      message: "Evidence file linked to dispute case. Still not a live bureau submission.",
+      message:
+        replaced > 0
+          ? `Evidence file linked (replaced ${replaced} prior file(s) for this label). Still not a live bureau submission.`
+          : "Evidence file linked to dispute case. Still not a live bureau submission.",
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "Evidence upload failed" });

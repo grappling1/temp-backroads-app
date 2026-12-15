@@ -219,6 +219,23 @@ test("dispute evidence file links and metro2 update work", async () => {
   // bank_record still missing from late_payment category
   assert.equal(ready.status, 400);
   assert.ok(ready.body.missingEvidence.includes("bank_record"));
+
+  const replace = await request(app)
+    .post(`/api/disputes/${caseId}/evidence`)
+    .set("Authorization", `Bearer ${token}`)
+    .field("evidenceLabel", "payment_confirmation")
+    .attach("file", Buffer.from("replacement proof"), "payment-proof-v2.pdf");
+  assert.equal(replace.status, 201);
+  assert.ok(replace.body.replacedPriorLinks >= 1);
+
+  const afterReplace = await request(app)
+    .get(`/api/disputes/${caseId}`)
+    .set("Authorization", `Bearer ${token}`);
+  const paymentFiles = afterReplace.body.case.evidenceFiles.filter(
+    (f: { evidenceLabel: string }) => f.evidenceLabel === "payment_confirmation",
+  );
+  assert.equal(paymentFiles.length, 1);
+  assert.equal(paymentFiles[0].originalFilename, "payment-proof-v2.pdf");
 });
 
 test("account patch records history event", async () => {
