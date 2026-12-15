@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 
 export {
@@ -9,6 +9,12 @@ export {
 } from "./CreditEnginePages";
 
 export { NegotiationsPage, SettlementsPage } from "./NegotiationSettlementPages";
+
+export {
+  CorrespondencePage,
+  AiAdvisorPage,
+  RecoveryPlanPage,
+} from "./CorrespondenceAdvisorPages";
 
 function PageTitle({ title, notice }: { title: string; notice?: string }) {
   return (
@@ -22,29 +28,6 @@ function PageTitle({ title, notice }: { title: string; notice?: string }) {
         </div>
       )}
     </div>
-  );
-}
-
-export function CorrespondencePage() {
-  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
-  useEffect(() => {
-    api<{ correspondence: Array<Record<string, unknown>> }>("/api/debt/correspondence").then((d) =>
-      setRows(d.correspondence),
-    );
-  }, []);
-  return (
-    <>
-      <PageTitle title="Correspondence" notice="Letter drafting/tracking foundation with mock mail adapter." />
-      <div className="panel">
-        <ul>
-          {rows.map((r) => (
-            <li key={String(r.id)}>
-              {String(r.subject)} · {String(r.status)} · {String(r.direction)}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
   );
 }
 
@@ -68,60 +51,6 @@ export function FinancialProfilePage() {
           </dl>
         )}
       </div>
-    </>
-  );
-}
-
-export function RecoveryPlanPage() {
-  return (
-    <>
-      <PageTitle title="Recovery Plan" notice="Foundation outline — customize after more customer data is available." />
-      <div className="panel">
-        <ol>
-          <li>Upload and review credit reports</li>
-          <li>Identify potential inaccuracies for dispute drafting</li>
-          <li>Organize negotiation and validation workflows</li>
-          <li>Document settlements and correspondence</li>
-          <li>Track deadlines and recovery metrics</li>
-        </ol>
-      </div>
-    </>
-  );
-}
-
-export function AiAdvisorPage() {
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<{ insight: string; disclaimer: string; provider: string } | null>(null);
-
-  async function ask(e: FormEvent) {
-    e.preventDefault();
-    const data = await api<{ insight: string; disclaimer: string; provider: string }>("/api/ai/advise", {
-      method: "POST",
-      json: { context: "advisor", question },
-    });
-    setAnswer(data);
-  }
-
-  return (
-    <>
-      <PageTitle title="AI Advisor" notice="Mock AI provider only. Not legal or credit advice." />
-      <form className="panel" onSubmit={ask}>
-        <div className="field">
-          <label htmlFor="q">Ask a question</label>
-          <textarea id="q" rows={4} value={question} onChange={(e) => setQuestion(e.target.value)} />
-        </div>
-        <button className="btn btn-gold" type="submit">
-          Get mock insight
-        </button>
-      </form>
-      {answer && (
-        <div className="panel" style={{ marginTop: "1rem" }}>
-          <p>{answer.insight}</p>
-          <p className="muted">
-            {answer.disclaimer} (provider: {answer.provider})
-          </p>
-        </div>
-      )}
     </>
   );
 }

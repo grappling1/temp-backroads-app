@@ -126,7 +126,38 @@ function ensureLegacyColumns(): void {
     ensureColumn("settlements", "no_escrow_notice", "no_escrow_notice TEXT");
   }
 
-  // negotiation_offers + dispute_evidence_files via schema.sql CREATE TABLE IF NOT EXISTS
+  if (names.has("correspondence")) {
+    ensureColumn("correspondence", "template_id", "template_id TEXT");
+    ensureColumn("correspondence", "channel", "channel TEXT NOT NULL DEFAULT 'email'");
+    ensureColumn("correspondence", "recipient_name", "recipient_name TEXT");
+    ensureColumn("correspondence", "recipient_address_json", "recipient_address_json TEXT NOT NULL DEFAULT '[]'");
+    ensureColumn("correspondence", "recipient_email", "recipient_email TEXT");
+    ensureColumn("correspondence", "attachments_json", "attachments_json TEXT NOT NULL DEFAULT '[]'");
+    ensureColumn("correspondence", "pdf_path", "pdf_path TEXT");
+    ensureColumn("correspondence", "pdf_generated_at", "pdf_generated_at TEXT");
+    ensureColumn("correspondence", "auth_record_json", "auth_record_json TEXT NOT NULL DEFAULT '{}'");
+    ensureColumn("correspondence", "esign_status", "esign_status TEXT");
+    ensureColumn("correspondence", "esign_provider", "esign_provider TEXT");
+    ensureColumn("correspondence", "esign_hook_url", "esign_hook_url TEXT");
+    ensureColumn("correspondence", "mail_provider", "mail_provider TEXT");
+    ensureColumn("correspondence", "mail_tracking_number", "mail_tracking_number TEXT");
+    ensureColumn("correspondence", "mail_status", "mail_status TEXT");
+    ensureColumn("correspondence", "classification", "classification TEXT");
+    ensureColumn("correspondence", "analysis_json", "analysis_json TEXT");
+    ensureColumn(
+      "correspondence",
+      "requires_sender_verification",
+      "requires_sender_verification INTEGER NOT NULL DEFAULT 0",
+    );
+    ensureColumn("correspondence", "sender_verified", "sender_verified INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("correspondence", "reminder_on", "reminder_on TEXT");
+    ensureColumn("correspondence", "follow_up_on", "follow_up_on TEXT");
+    ensureColumn("correspondence", "authorized_send_version", "authorized_send_version INTEGER");
+    ensureColumn("correspondence", "updated_at", "updated_at TEXT");
+  }
+
+  // negotiation_offers, dispute_evidence_files, correspondence_versions/events,
+  // advisor_usage, recovery_plans via schema.sql CREATE TABLE IF NOT EXISTS
 }
 
 export function migrate(): void {

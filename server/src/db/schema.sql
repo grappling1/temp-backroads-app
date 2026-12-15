@@ -271,7 +271,77 @@ CREATE TABLE IF NOT EXISTS correspondence (
   subject TEXT NOT NULL,
   body TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'draft',
+  template_id TEXT,
+  channel TEXT NOT NULL DEFAULT 'email',
+  recipient_name TEXT,
+  recipient_address_json TEXT NOT NULL DEFAULT '[]',
+  recipient_email TEXT,
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  pdf_path TEXT,
+  pdf_generated_at TEXT,
+  auth_record_json TEXT NOT NULL DEFAULT '{}',
+  esign_status TEXT,
+  esign_provider TEXT,
+  esign_hook_url TEXT,
+  mail_provider TEXT,
+  mail_tracking_number TEXT,
+  mail_status TEXT,
+  classification TEXT,
+  analysis_json TEXT,
+  requires_sender_verification INTEGER NOT NULL DEFAULT 0,
+  sender_verified INTEGER NOT NULL DEFAULT 0,
+  reminder_on TEXT,
+  follow_up_on TEXT,
+  authorized_send_version INTEGER,
+  updated_at TEXT,
   is_demo INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS correspondence_versions (
+  id TEXT PRIMARY KEY,
+  correspondence_id TEXT NOT NULL REFERENCES correspondence(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  version_number INTEGER NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  change_note TEXT,
+  authorized_send INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS correspondence_events (
+  id TEXT PRIMARY KEY,
+  correspondence_id TEXT NOT NULL REFERENCES correspondence(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS advisor_usage (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  question TEXT,
+  insight TEXT NOT NULL,
+  recommendations_json TEXT NOT NULL DEFAULT '[]',
+  converted_workflow_json TEXT,
+  provider TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS recovery_plans (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  goals_json TEXT NOT NULL DEFAULT '[]',
+  budget_json TEXT NOT NULL DEFAULT '{}',
+  debt_prioritization_json TEXT NOT NULL DEFAULT '[]',
+  milestones_json TEXT NOT NULL DEFAULT '[]',
+  projected_progress_json TEXT NOT NULL DEFAULT '{}',
+  actual_progress_json TEXT NOT NULL DEFAULT '{}',
+  notes TEXT,
+  bank_connectivity_required INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
 

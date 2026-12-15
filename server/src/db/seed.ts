@@ -30,6 +30,14 @@ export function seed(): void {
   db.prepare(`DELETE FROM activities`).run();
   db.prepare(`DELETE FROM score_snapshots`).run();
   db.prepare(`DELETE FROM debt_validations`).run();
+  try {
+    db.prepare(`DELETE FROM correspondence_events`).run();
+    db.prepare(`DELETE FROM correspondence_versions`).run();
+    db.prepare(`DELETE FROM advisor_usage`).run();
+    db.prepare(`DELETE FROM recovery_plans`).run();
+  } catch {
+    /* tables may not exist before migrate */
+  }
   db.prepare(`DELETE FROM correspondence`).run();
   db.prepare(`DELETE FROM settlements`).run();
   db.prepare(`DELETE FROM negotiation_offers`).run();
@@ -273,12 +281,83 @@ export function seed(): void {
     )`,
   ).run(demoUserId, ts, ts);
 
+  const inboundAnalysis = JSON.stringify({
+    provider: "mock-ai",
+    untrusted: true,
+    senderMatch: {
+      status: "uncertain",
+      matchedCreditorName: "ABC Collections",
+      confidence: 0.55,
+      requiresVerification: true,
+    },
+    letterType: "settlement_offer",
+    detectedTerms: ["payment in full"],
+    deadlines: ["2026-01-15"],
+    settlementSignals: { isSettlementOffer: true, isCounteroffer: false, isRejection: false },
+    summary: "Mock analysis classified this inbound item as settlement offer. Sender match: uncertain (ABC Collections).",
+    nextActionDraft:
+      "Verify the sender, extract the offered amount/terms into Settlement Center as a worksheet for customer review — do not auto-accept.",
+    disclaimer: "Incoming documents are untrusted. Analysis is mock AI only.",
+  });
+
   db.prepare(
-    `INSERT INTO correspondence (id, user_id, related_type, related_id, direction, subject, body, status, is_demo, created_at)
+    `INSERT INTO correspondence (
+      id, user_id, related_type, related_id, direction, subject, body, status, template_id, channel,
+      recipient_name, recipient_email, attachments_json, auth_record_json, classification, analysis_json,
+      requires_sender_verification, sender_verified, reminder_on, follow_up_on, updated_at, is_demo, created_at
+    ) VALUES
+     ('corr-1', ?, 'dispute', 'disp-1', 'outbound', 'Dispute letter — ABC Collections',
+      'Dear Disputes Department,\n\nI dispute inaccurate reporting on account ending 4412.\n\nSincerely,\nDemo Customer',
+      'draft', 'dispute_general', 'email', 'ABC Collections', 'disputes@example.invalid', '[]', '{}',
+      NULL, NULL, 0, 0, NULL, '2026-01-10', ?, 1, ?),
+     ('corr-2', ?, 'negotiation', 'neg-1', 'outbound', 'Goodwill / hardship inquiry',
+      'Demo correspondence body for hardship outreach.',
+      'authorized_sent', 'negotiation_outreach', 'certified', 'Legacy Retail Card', NULL, '[]',
+      '{"authorizedAt":"2025-12-10T16:00:00.000Z","channel":"certified","mailProvider":"mock","version":1,"live":false}',
+      NULL, NULL, 0, 0, '2025-12-20', '2026-01-05', ?, 1, ?),
+     ('corr-3', ?, 'negotiation', 'neg-1', 'inbound', 'Settlement offer — please respond by 2026-01-15',
+      'We offer to settle for payment in full of $2,500 without prejudice. Respond by 2026-01-15.',
+      'received_untrusted', NULL, 'email', 'ABC Collections', NULL, '[]', '{}',
+      'settlement_offer', ?, 1, 0, NULL, NULL, ?, 1, ?)`,
+  ).run(
+    demoUserId,
+    ts,
+    ts,
+    demoUserId,
+    ts,
+    ts,
+    demoUserId,
+    inboundAnalysis,
+    ts,
+    ts,
+  );
+
+  db.prepare(
+    `UPDATE correspondence SET mail_provider = 'mock-physical', mail_tracking_number = 'MOCK-CERT-DEMO1', mail_status = 'queued_mock', authorized_send_version = 1 WHERE id = 'corr-2'`,
+  ).run();
+
+  db.prepare(
+    `INSERT INTO correspondence_versions (id, correspondence_id, user_id, version_number, subject, body, change_note, authorized_send, created_at)
      VALUES
-     ('corr-1', ?, 'dispute', 'disp-1', 'outbound', 'Dispute letter — ABC Collections', 'Draft dispute letter (demo).', 'generated', 1, ?),
-     ('corr-2', ?, 'negotiation', 'neg-1', 'outbound', 'Goodwill / hardship inquiry', 'Demo correspondence body.', 'sent', 1, ?)`,
+     ('corrv-1', 'corr-1', ?, 1, 'Dispute letter — ABC Collections', 'Initial template draft (demo).', 'Initial AI/template draft', 0, ?),
+     ('corrv-2', 'corr-2', ?, 1, 'Goodwill / hardship inquiry', 'Demo correspondence body for hardship outreach.', 'Authorized send snapshot', 1, ?)`,
   ).run(demoUserId, ts, demoUserId, ts);
+
+  db.prepare(
+    `INSERT INTO correspondence_events (id, correspondence_id, user_id, event_type, detail_json, created_at)
+     VALUES
+     ('corre-1', 'corr-1', ?, 'draft_created', '{"templateId":"dispute_general"}', ?),
+     ('corre-2', 'corr-2', ?, 'authorized_send', '{"channel":"certified","mailProvider":"mock","live":false}', ?),
+     ('corre-3', 'corr-3', ?, 'incoming_analyzed', '{"provider":"mock-ai"}', ?)`,
+  ).run(demoUserId, ts, demoUserId, ts, demoUserId, ts);
+
+  db.prepare(
+    `INSERT INTO advisor_usage (id, user_id, question, insight, recommendations_json, converted_workflow_json, provider, created_at)
+     VALUES (?, ?, 'How should I prioritize recovery?',
+       'Based on authorized workspace context: prioritize evidence-complete disputes, capacity-safe negotiations, and documented correspondence.',
+       '[{"id":"recovery-plan","title":"Update recovery plan milestones","workflow":"recovery_plan_update","href":"/app/recovery-plan"}]',
+       NULL, 'mock', ?)`,
+  ).run(uuid(), demoUserId, ts);
 
   db.prepare(
     `INSERT INTO activities (id, user_id, title, kind, occurred_at, is_demo) VALUES

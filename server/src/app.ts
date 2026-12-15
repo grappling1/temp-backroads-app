@@ -9,6 +9,8 @@ import { disputesRouter } from "./routes/disputes.js";
 import { accountsRouter } from "./routes/accounts.js";
 import { financialRouter } from "./routes/financial.js";
 import { debtRouter } from "./routes/debt.js";
+import { correspondenceRouter } from "./routes/correspondence.js";
+import { recoveryRouter } from "./routes/recovery.js";
 import { aiRouter } from "./routes/ai.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { notificationsRouter } from "./routes/notifications.js";
@@ -44,6 +46,8 @@ export function createApp() {
   app.use("/api/accounts", accountsRouter);
   app.use("/api/financial-profile", financialRouter);
   app.use("/api/debt", debtRouter);
+  app.use("/api/correspondence", correspondenceRouter);
+  app.use("/api/recovery", recoveryRouter);
   app.use("/api/ai", aiRouter);
   app.use("/api/catalog", catalogRouter);
   app.use("/api/notifications", notificationsRouter);
