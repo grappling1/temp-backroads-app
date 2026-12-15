@@ -28,7 +28,12 @@ export async function api<T>(
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error?.formErrors?.[0] || data.error || data.message || "Request failed");
+    const err = data.error;
+    const message =
+      typeof err === "string"
+        ? err
+        : err?.formErrors?.[0] || data.message || (err ? JSON.stringify(err) : "Request failed");
+    throw new Error(message);
   }
   return data as T;
 }

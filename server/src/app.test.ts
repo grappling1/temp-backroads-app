@@ -79,7 +79,12 @@ test("dispute create and status update stay non-live", async () => {
   const created = await request(app)
     .post("/api/disputes")
     .set("Authorization", `Bearer ${token}`)
-    .send({ reason: "inaccurate_balance", summary: "Test dispute" });
+    .send({
+      category: "inaccurate_balance",
+      bureau: "experian",
+      customerStatement: "My statement shows a different balance than the one on this report.",
+      evidenceProvided: ["statement", "payment_confirmation"],
+    });
   assert.equal(created.status, 201);
 
   const updated = await request(app)

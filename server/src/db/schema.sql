@@ -57,6 +57,15 @@ CREATE TABLE IF NOT EXISTS credit_accounts (
   bureau TEXT,
   is_collection INTEGER NOT NULL DEFAULT 0,
   is_demo INTEGER NOT NULL DEFAULT 0,
+  account_number_last4 TEXT,
+  high_balance_cents INTEGER,
+  credit_limit_cents INTEGER,
+  date_reported TEXT,
+  payment_history_json TEXT NOT NULL DEFAULT '[]',
+  source_report_id TEXT,
+  merged_into_id TEXT,
+  manual_entry INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -71,7 +80,51 @@ CREATE TABLE IF NOT EXISTS credit_reports (
   status TEXT NOT NULL DEFAULT 'uploaded',
   scan_notes TEXT,
   is_demo INTEGER NOT NULL DEFAULT 0,
-  uploaded_at TEXT NOT NULL
+  uploaded_at TEXT NOT NULL,
+  extraction_json TEXT,
+  extraction_provider TEXT,
+  customer_confirmed INTEGER NOT NULL DEFAULT 0,
+  customer_confirmed_at TEXT,
+  annual_credit_report_notice_ack INTEGER NOT NULL DEFAULT 0,
+  corrections_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE IF NOT EXISTS report_extracted_items (
+  id TEXT PRIMARY KEY,
+  report_id TEXT NOT NULL REFERENCES credit_reports(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_type TEXT NOT NULL,
+  field_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  extracted_value TEXT,
+  corrected_value TEXT,
+  confidence REAL NOT NULL,
+  source_page INTEGER NOT NULL,
+  account_temp_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_source_snapshots (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES credit_accounts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_kind TEXT NOT NULL,
+  source_ref TEXT,
+  payload_json TEXT NOT NULL,
+  preserved_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_history_events (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES credit_accounts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  event_on TEXT,
+  amount_cents INTEGER,
+  notes TEXT,
+  source_page INTEGER,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS documents (
@@ -86,17 +139,50 @@ CREATE TABLE IF NOT EXISTS documents (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS dispute_packages (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  allowance TEXT NOT NULL CHECK (allowance IN ('standard', 'extended')),
+  capacity INTEGER NOT NULL,
+  label TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS dispute_cases (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   credit_account_id TEXT REFERENCES credit_accounts(id),
   bureau TEXT,
   reason TEXT NOT NULL,
+  category TEXT,
   status TEXT NOT NULL DEFAULT 'draft',
   summary TEXT,
+  customer_statement TEXT,
+  evidence_requested_json TEXT NOT NULL DEFAULT '[]',
+  evidence_provided_json TEXT NOT NULL DEFAULT '[]',
+  letter_subject TEXT,
+  letter_body TEXT,
+  package_id TEXT REFERENCES dispute_packages(id),
+  duplicate_fingerprint TEXT,
+  metro2_fields_json TEXT NOT NULL DEFAULT '{}',
+  bureau_response_due_on TEXT,
+  bureau_response_received_on TEXT,
+  outcome_notes TEXT,
   is_demo INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cross_bureau_flags (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  message TEXT NOT NULL,
+  account_ids_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS negotiations (
@@ -142,8 +228,14 @@ CREATE TABLE IF NOT EXISTS debt_validations (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   credit_account_id TEXT REFERENCES credit_accounts(id),
-  status TEXT NOT NULL DEFAULT 'requested',
+  creditor_name TEXT,
+  status TEXT NOT NULL DEFAULT 'draft_notice',
   response_summary TEXT,
+  notice_subject TEXT,
+  notice_body TEXT,
+  notice_sent_at TEXT,
+  validation_received_at TEXT,
+  tracking_notes TEXT,
   is_demo INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

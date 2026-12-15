@@ -20,6 +20,7 @@ import {
   CorrespondencePage,
   CreditAccountsPage,
   CreditReportsPage,
+  DebtValidationPage,
   DisputesPage,
   DocumentsPage,
   FinancialProfilePage,
@@ -243,6 +244,7 @@ export default function App() {
         <Route path="credit-reports" element={<CreditReportsPage />} />
         <Route path="credit-accounts" element={<CreditAccountsPage />} />
         <Route path="disputes" element={<DisputesPage />} />
+        <Route path="debt-validation" element={<DebtValidationPage />} />
         <Route path="negotiations" element={<NegotiationsPage />} />
         <Route path="settlements" element={<SettlementsPage />} />
         <Route path="correspondence" element={<CorrespondencePage />} />

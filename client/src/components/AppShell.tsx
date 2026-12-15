@@ -7,7 +7,9 @@ const NAV = [
   { to: "/app/credit-reports", label: "Credit Reports" },
   { to: "/app/credit-accounts", label: "Credit Accounts" },
   { to: "/app/disputes", label: "Dispute Center" },
+  { to: "/app/debt-validation", label: "Debt Validation" },
   { to: "/app/negotiations", label: "Debt Negotiation" },
+
   { to: "/app/settlements", label: "Settlement Center" },
   { to: "/app/correspondence", label: "Correspondence" },
   { to: "/app/financial-profile", label: "Financial Profile" },

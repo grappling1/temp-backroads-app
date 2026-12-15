@@ -4,6 +4,7 @@ import { authRouter } from "./routes/auth.js";
 import { onboardingRouter } from "./routes/onboarding.js";
 import { dashboardRouter } from "./routes/dashboard.js";
 import { documentsRouter } from "./routes/documents.js";
+import { reportsRouter } from "./routes/reports.js";
 import { disputesRouter } from "./routes/disputes.js";
 import { accountsRouter } from "./routes/accounts.js";
 import { financialRouter } from "./routes/financial.js";
@@ -12,6 +13,7 @@ import { aiRouter } from "./routes/ai.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { notificationsRouter } from "./routes/notifications.js";
 import { adminRouter } from "./routes/admin.js";
+
 
 export function createApp() {
   const app = express();
@@ -37,6 +39,7 @@ export function createApp() {
   app.use("/api/onboarding", onboardingRouter);
   app.use("/api/dashboard", dashboardRouter);
   app.use("/api/documents", documentsRouter);
+  app.use("/api/reports", reportsRouter);
   app.use("/api/disputes", disputesRouter);
   app.use("/api/accounts", accountsRouter);
   app.use("/api/financial-profile", financialRouter);

@@ -8,10 +8,87 @@ dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function tableColumns(table: string): Set<string> {
+  const rows = getDb().prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return new Set(rows.map((r) => r.name));
+}
+
+function ensureColumn(table: string, column: string, ddl: string): void {
+  const cols = tableColumns(table);
+  if (!cols.has(column)) {
+    getDb().exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+  }
+}
+
+/** Additive alters for databases created before schema expansions. */
+function ensureLegacyColumns(): void {
+  const db = getDb();
+  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as Array<{ name: string }>;
+  const names = new Set(tables.map((t) => t.name));
+
+  if (names.has("credit_accounts")) {
+    ensureColumn("credit_accounts", "account_number_last4", "account_number_last4 TEXT");
+    ensureColumn("credit_accounts", "high_balance_cents", "high_balance_cents INTEGER");
+    ensureColumn("credit_accounts", "credit_limit_cents", "credit_limit_cents INTEGER");
+    ensureColumn("credit_accounts", "date_reported", "date_reported TEXT");
+    ensureColumn("credit_accounts", "payment_history_json", "payment_history_json TEXT NOT NULL DEFAULT '[]'");
+    ensureColumn("credit_accounts", "source_report_id", "source_report_id TEXT");
+    ensureColumn("credit_accounts", "merged_into_id", "merged_into_id TEXT");
+    ensureColumn("credit_accounts", "manual_entry", "manual_entry INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("credit_accounts", "notes", "notes TEXT");
+  }
+
+  if (names.has("credit_reports")) {
+    ensureColumn("credit_reports", "extraction_json", "extraction_json TEXT");
+    ensureColumn("credit_reports", "extraction_provider", "extraction_provider TEXT");
+    ensureColumn("credit_reports", "customer_confirmed", "customer_confirmed INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("credit_reports", "customer_confirmed_at", "customer_confirmed_at TEXT");
+    ensureColumn(
+      "credit_reports",
+      "annual_credit_report_notice_ack",
+      "annual_credit_report_notice_ack INTEGER NOT NULL DEFAULT 0",
+    );
+    ensureColumn("credit_reports", "corrections_json", "corrections_json TEXT NOT NULL DEFAULT '{}'");
+  }
+
+  if (names.has("dispute_cases")) {
+    ensureColumn("dispute_cases", "category", "category TEXT");
+    ensureColumn("dispute_cases", "customer_statement", "customer_statement TEXT");
+    ensureColumn(
+      "dispute_cases",
+      "evidence_requested_json",
+      "evidence_requested_json TEXT NOT NULL DEFAULT '[]'",
+    );
+    ensureColumn(
+      "dispute_cases",
+      "evidence_provided_json",
+      "evidence_provided_json TEXT NOT NULL DEFAULT '[]'",
+    );
+    ensureColumn("dispute_cases", "letter_subject", "letter_subject TEXT");
+    ensureColumn("dispute_cases", "letter_body", "letter_body TEXT");
+    ensureColumn("dispute_cases", "package_id", "package_id TEXT");
+    ensureColumn("dispute_cases", "duplicate_fingerprint", "duplicate_fingerprint TEXT");
+    ensureColumn("dispute_cases", "metro2_fields_json", "metro2_fields_json TEXT NOT NULL DEFAULT '{}'");
+    ensureColumn("dispute_cases", "bureau_response_due_on", "bureau_response_due_on TEXT");
+    ensureColumn("dispute_cases", "bureau_response_received_on", "bureau_response_received_on TEXT");
+    ensureColumn("dispute_cases", "outcome_notes", "outcome_notes TEXT");
+  }
+
+  if (names.has("debt_validations")) {
+    ensureColumn("debt_validations", "creditor_name", "creditor_name TEXT");
+    ensureColumn("debt_validations", "notice_subject", "notice_subject TEXT");
+    ensureColumn("debt_validations", "notice_body", "notice_body TEXT");
+    ensureColumn("debt_validations", "notice_sent_at", "notice_sent_at TEXT");
+    ensureColumn("debt_validations", "validation_received_at", "validation_received_at TEXT");
+    ensureColumn("debt_validations", "tracking_notes", "tracking_notes TEXT");
+  }
+}
+
 export function migrate(): void {
   const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
   const database = getDb();
   database.exec(schema);
+  ensureLegacyColumns();
   console.log(`Migrated database at ${process.env.DATABASE_PATH || "./data/treydora.sqlite"}`);
 }
 

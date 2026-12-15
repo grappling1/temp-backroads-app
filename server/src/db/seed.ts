@@ -34,6 +34,11 @@ export function seed(): void {
   db.prepare(`DELETE FROM settlements`).run();
   db.prepare(`DELETE FROM negotiations`).run();
   db.prepare(`DELETE FROM dispute_cases`).run();
+  db.prepare(`DELETE FROM dispute_packages`).run();
+  db.prepare(`DELETE FROM cross_bureau_flags`).run();
+  db.prepare(`DELETE FROM report_extracted_items`).run();
+  db.prepare(`DELETE FROM account_history_events`).run();
+  db.prepare(`DELETE FROM account_source_snapshots`).run();
   db.prepare(`DELETE FROM documents`).run();
   db.prepare(`DELETE FROM credit_reports`).run();
   db.prepare(`DELETE FROM credit_accounts`).run();
@@ -68,21 +73,45 @@ export function seed(): void {
   ).run(uuid(), demoUserId, ts, ts);
 
   const accounts = [
-    { id: "acct-1", name: "Capital One", type: "revolving", status: "open", balance: 820000, collection: 0 },
-    { id: "acct-2", name: "Synchrony Bank", type: "revolving", status: "delinquent", balance: 385000, collection: 0 },
-    { id: "acct-3", name: "ABC Collections", type: "collection", status: "collection", balance: 248000, collection: 1 },
-    { id: "acct-4", name: "Chase", type: "revolving", status: "open", balance: 710000, collection: 0 },
-    { id: "acct-5", name: "Medical Center Billing", type: "medical", status: "collection", balance: 322000, collection: 1 },
+    { id: "acct-1", name: "Capital One", type: "revolving", status: "open", balance: 820000, collection: 0, last4: "4412", bureau: "experian" },
+    { id: "acct-1b", name: "CAPITAL ONE NA", type: "revolving", status: "open", balance: 818500, collection: 0, last4: "4412", bureau: "equifax" },
+    { id: "acct-2", name: "Synchrony Bank", type: "revolving", status: "delinquent", balance: 385000, collection: 0, last4: "2290", bureau: "experian" },
+    { id: "acct-3", name: "ABC Collections", type: "collection", status: "collection", balance: 248000, collection: 1, last4: "0091", bureau: "experian" },
+    { id: "acct-4", name: "Chase", type: "revolving", status: "open", balance: 710000, collection: 0, last4: "7781", bureau: "transunion" },
+    { id: "acct-5", name: "Medical Center Billing", type: "medical", status: "collection", balance: 322000, collection: 1, last4: "5510", bureau: "equifax" },
   ];
 
   const insertAcct = db.prepare(
     `INSERT INTO credit_accounts (
       id, user_id, creditor_name, account_type, account_status, balance_cents,
-      opened_on, bureau, is_collection, is_demo, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, '2019-06-01', 'experian', ?, 1, ?, ?)`,
+      opened_on, bureau, is_collection, is_demo, account_number_last4, high_balance_cents,
+      credit_limit_cents, payment_history_json, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, '2019-06-01', ?, ?, 1, ?, ?, ?, '[]', ?, ?)`,
   );
   for (const a of accounts) {
-    insertAcct.run(a.id, demoUserId, a.name, a.type, a.status, a.balance, a.collection, ts, ts);
+    insertAcct.run(
+      a.id,
+      demoUserId,
+      a.name,
+      a.type,
+      a.status,
+      a.balance,
+      a.bureau,
+      a.collection,
+      a.last4,
+      a.balance + 50000,
+      a.collection ? null : a.balance + 100000,
+      ts,
+      ts,
+    );
+    db.prepare(
+      `INSERT INTO account_source_snapshots (id, account_id, user_id, source_kind, source_ref, payload_json, preserved_at)
+       VALUES (?, ?, ?, 'seed_demo', NULL, ?, ?)`,
+    ).run(uuid(), a.id, demoUserId, JSON.stringify(a), ts);
+    db.prepare(
+      `INSERT INTO account_history_events (id, account_id, user_id, event_type, event_on, amount_cents, notes, created_at)
+       VALUES (?, ?, ?, 'opened', '2019-06-01', ?, 'Seed history', ?)`,
+    ).run(uuid(), a.id, demoUserId, a.balance, ts);
   }
 
   const scoreHistory = [
@@ -104,12 +133,101 @@ export function seed(): void {
   }
 
   db.prepare(
-    `INSERT INTO dispute_cases (id, user_id, credit_account_id, bureau, reason, status, summary, is_demo, created_at, updated_at)
-     VALUES
-     ('disp-1', ?, 'acct-3', 'experian', 'not_mine', 'submitted', 'Potential duplicate collection', 1, ?, ?),
-     ('disp-2', ?, 'acct-5', 'equifax', 'inaccurate_balance', 'in_review', 'Balance may be inaccurate', 1, ?, ?),
-     ('disp-3', ?, 'acct-2', 'transunion', 'late_payment', 'draft', 'Late payment review', 1, ?, ?)`,
-  ).run(demoUserId, ts, ts, demoUserId, ts, ts, demoUserId, ts, ts);
+    `INSERT INTO dispute_packages (id, user_id, allowance, capacity, label, status, created_at, updated_at)
+     VALUES ('pkg-demo-1', ?, 'standard', 3, 'Standard (up to 3 items)', 'open', ?, ?)`,
+  ).run(demoUserId, ts, ts);
+
+  const demoDisputes = [
+    {
+      id: "disp-1",
+      accountId: "acct-3",
+      bureau: "experian",
+      category: "not_mine",
+      status: "submitted",
+      summary: "Potential duplicate collection",
+      statement: "I do not recognize this collection account and request investigation.",
+      evidenceReq: '["government_id","proof_of_address"]',
+      evidenceProv: '["government_id","proof_of_address"]',
+      due: "2026-01-14",
+      creditor: "ABC Collections",
+      last4: "0091",
+    },
+    {
+      id: "disp-2",
+      accountId: "acct-5",
+      bureau: "equifax",
+      category: "inaccurate_balance",
+      status: "in_review",
+      summary: "Balance may be inaccurate",
+      statement: "My records show a different balance than reported.",
+      evidenceReq: '["statement","payment_confirmation"]',
+      evidenceProv: '["statement"]',
+      due: "2026-01-20",
+      creditor: "Medical Center Billing",
+      last4: "5510",
+    },
+    {
+      id: "disp-3",
+      accountId: "acct-2",
+      bureau: "transunion",
+      category: "late_payment",
+      status: "draft",
+      summary: "Late payment review",
+      statement: "I believe a late payment mark is inaccurate based on my payment confirmations.",
+      evidenceReq: '["payment_confirmation","bank_record"]',
+      evidenceProv: "[]",
+      due: "2026-01-28",
+      creditor: "Synchrony Bank",
+      last4: "2290",
+    },
+  ] as const;
+
+  const insertDispute = db.prepare(
+    `INSERT INTO dispute_cases (
+      id, user_id, credit_account_id, bureau, reason, category, status, summary, customer_statement,
+      evidence_requested_json, evidence_provided_json, letter_subject, letter_body, package_id,
+      duplicate_fingerprint, bureau_response_due_on, is_demo, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pkg-demo-1', ?, ?, 1, ?, ?)`,
+  );
+
+  for (const d of demoDisputes) {
+    const letter = {
+      subject: `Dispute regarding ${d.creditor} ending ${d.last4} — ${d.category}`,
+      body: `To: ${d.bureau.toUpperCase()}\n\nRe: Consumer dispute — ${d.category}\n\nDear disputes department,\n\nMy name is Alex Demo. ${d.statement}\n\nThis letter was drafted in-platform as a draft only. No live regulated submission has occurred.\n\nSincerely,\nAlex Demo\n`,
+    };
+    insertDispute.run(
+      d.id,
+      demoUserId,
+      d.accountId,
+      d.bureau,
+      d.category,
+      d.category,
+      d.status,
+      d.summary,
+      d.statement,
+      d.evidenceReq,
+      d.evidenceProv,
+      letter.subject,
+      letter.body,
+      `${demoUserId}|${d.accountId}|${d.category}|${d.bureau}`,
+      d.due,
+      ts,
+      ts,
+    );
+  }
+
+  db.prepare(
+    `INSERT INTO debt_validations (
+      id, user_id, credit_account_id, creditor_name, status, response_summary,
+      notice_subject, notice_body, tracking_notes, is_demo, created_at, updated_at
+    ) VALUES (
+      'val-1', ?, 'acct-3', 'ABC Collections', 'draft_notice',
+      'Demo validation draft — not mailed.',
+      'Request for debt validation — ABC Collections',
+      'Draft validation notice (demo). No false legal obligation asserted.',
+      'Awaiting consumer review of draft', 1, ?, ?
+    )`,
+  ).run(demoUserId, ts, ts);
 
   db.prepare(
     `INSERT INTO negotiations (id, user_id, credit_account_id, creditor_name, status, offered_amount_cents, notes, is_demo, created_at, updated_at)
