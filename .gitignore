@@ -17,3 +17,4 @@ server/data/
 client/tsconfig.tsbuildinfo
 *.traineddata
 server/eng.traineddata
+launch-preview/node_modules/

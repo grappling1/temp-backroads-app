@@ -42,6 +42,7 @@ test.before(() => {
   process.env.LIVE_MAIL_SEND = "false";
   process.env.LIVE_PAYMENTS = "false";
   process.env.LIVE_OCR_SPEND = "false";
+  delete process.env.LOB_TEST_MODE;
   resetDbForTests(tmpDb);
   seed();
   resetAiRateLimits();

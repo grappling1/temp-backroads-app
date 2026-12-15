@@ -838,11 +838,23 @@ adminRouter.get("/phase3-research", requirePermission("admin.settings"), async (
     "../services/feeEligibility.js"
   );
   const { physicalMailProviderResearch } = await import("../adapters/physicalMail.js");
+  const { getArrayLaunchPrep } = await import("../services/arrayOnboarding.js");
+  const { lobTestModeStatus, VIRTUAL_MAILROOM_OPTIONS } = await import("../services/lobTestMode.js");
+  const { launchEligibilitySummary } = await import("../services/launchEligibility.js");
+  const { preferredOpenAiModel, monthlyAiCeilingCents } = await import("../services/aiSpend.js");
   res.json({
     creditReports: recommendCreditReportProviders(),
+    arrayOnboarding: getArrayLaunchPrep(),
     payments: recommendPaymentProcessors(),
     jurisdictions: jurisdictionResearchSummary(),
+    launchEligibility: launchEligibilitySummary(),
     production: productionPrepChecklist(),
+    openai: {
+      model: preferredOpenAiModel(),
+      monthlyCeilingCents: monthlyAiCeilingCents(),
+      liveAiSpend: process.env.LIVE_AI_SPEND === "true",
+      ownerApprovalRequiredForPaidCalls: true,
+    },
     fees: {
       rules: FEE_POLICY_RULES,
       pricing: defaultPricingConfig(),
@@ -854,11 +866,14 @@ adminRouter.get("/phase3-research", requirePermission("admin.settings"), async (
       }),
     },
     mail: physicalMailProviderResearch(),
+    lobTest: lobTestModeStatus(),
+    virtualMailroom: VIRTUAL_MAILROOM_OPTIONS,
     gates: {
       LIVE_AI_SPEND: process.env.LIVE_AI_SPEND === "true",
       LIVE_OCR_SPEND: process.env.LIVE_OCR_SPEND === "true",
       LIVE_MAIL_SEND: process.env.LIVE_MAIL_SEND === "true",
       LIVE_PAYMENTS: process.env.LIVE_PAYMENTS === "true",
+      LOB_TEST_MODE: process.env.LOB_TEST_MODE === "true",
     },
   });
 });

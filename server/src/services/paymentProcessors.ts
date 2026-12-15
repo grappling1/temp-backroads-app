@@ -1,7 +1,10 @@
 /**
  * Payment processor research registry (not an assumption that Stripe is chosen).
  * All live collection remains disabled.
+ * Final-launch preference: specialty merchant processors (see merchantProcessors.ts).
  */
+
+import { recommendMerchantProcessors } from "./merchantProcessors.js";
 
 export type ProcessorRecommendation = {
   id: string;
@@ -65,12 +68,29 @@ export const PAYMENT_PROCESSOR_RESEARCH: ProcessorRecommendation[] = [
 ];
 
 export function recommendPaymentProcessors() {
+  const merchant = recommendMerchantProcessors();
+  const merchantIds = new Set(merchant.processors.map((p) => p.id));
+  // Map paypal_braintree naming overlap
+  merchantIds.add("paypal_braintree");
   return {
-    processors: PAYMENT_PROCESSOR_RESEARCH,
-    recommendation:
-      "Do not default to Stripe. Primary candidates for credit-repair / debt-resolution underwriting conversations: Authorize.net (merchant account) and PayPal Braintree. Keep abstract processor + advance-fee / jurisdiction gates. No live Checkout until owner authorizes LIVE_PAYMENTS and counsel clears fee model.",
+    processors: [
+      ...merchant.processors.map((p) => ({
+        id: p.id,
+        label: p.label,
+        fit: (p.fit === "not_recommended_default" ? "not_recommended_yet" : p.fit) as ProcessorRecommendation["fit"],
+        estimatedMonthlyPlatformFeeUsd: p.estimatedFees,
+        perTransaction: "Quote / underwriting",
+        notes: p.notes,
+        liveReady: false as const,
+      })),
+      ...PAYMENT_PROCESSOR_RESEARCH.filter((p) => !merchantIds.has(p.id)),
+    ],
+    recommendation: merchant.recommendation,
     defaultProvider: null,
     stripeIsDefault: false,
+    braintreeIsDefault: false,
+    authorizeNetIsDefault: false,
+    merchantApplicationPacket: merchant.applicationPacket,
     livePayments: false,
   };
 }

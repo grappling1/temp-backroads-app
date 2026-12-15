@@ -106,14 +106,31 @@ export const lobAdapter: PhysicalMailAdapter = {
     const estimate = estimateLobCost(request.channel);
     const id = `lob-${request.correspondenceId.slice(0, 8)}`;
 
+    // Test mode: simulate letter/PDF/proof/certified config without live postage.
     if (!live) {
+      const { isLobTestMode, simulateLobTestLetter } = await import("../services/lobTestMode.js");
+      if (isLobTestMode() || process.env.LOB_TEST_MODE === "true") {
+        const sim = simulateLobTestLetter({
+          correspondenceId: request.correspondenceId,
+          channel: request.channel,
+          subject: request.subject,
+        });
+        return {
+          id: sim.id,
+          provider: "lob-test",
+          live: false,
+          trackingNumber: sim.trackingNumber,
+          status: sim.status,
+          message: `Lob TEST MODE (${request.channel}). Certified=${sim.certifiedConfigured}. Est. live $${(estimate.estimatedCents / 100).toFixed(2)} if later authorized. No postage purchased.`,
+        };
+      }
       return {
         id,
         provider: "lob",
         live: false,
         trackingNumber: `GATED-${Date.now().toString(36).toUpperCase()}`,
         status: "queued_gated",
-        message: `Lob production path ready (${request.channel}). Est. $${(estimate.estimatedCents / 100).toFixed(2)}. LIVE_MAIL_SEND off or LOB_API_KEY missing — no postage purchased.`,
+        message: `Lob production path ready (${request.channel}). Est. $${(estimate.estimatedCents / 100).toFixed(2)}. LIVE_MAIL_SEND off or LOB_API_KEY missing — no postage purchased. Set LOB_TEST_MODE=true for simulated test letters.`,
       };
     }
 

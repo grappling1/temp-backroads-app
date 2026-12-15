@@ -28,6 +28,7 @@ test.before(() => {
   process.env.LIVE_MAIL_SEND = "false";
   delete process.env.AI_ADAPTER;
   delete process.env.AI_PROVIDER;
+  delete process.env.LOB_TEST_MODE;
   resetDbForTests(tmpDb);
   seed();
 });

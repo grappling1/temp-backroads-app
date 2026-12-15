@@ -1,0 +1,16 @@
+# Client static deploy prep — no publish from this phase without owner auth.
+[build]
+  base = "."
+  command = "npm ci && npm run build -w client"
+  publish = "client/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA fallback
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# API is hosted separately (AWS). Set VITE_API_URL at build time when authorized.
