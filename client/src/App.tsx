@@ -31,11 +31,22 @@ import {
   SettlementsPage,
 } from "./pages/dashboard/AppPages";
 import {
+  AdminAgreementsPage,
+  AdminAiUsagePage,
+  AdminAuditPage,
+  AdminBillingPage,
+  AdminCalendarPage,
   AdminCasesPage,
   AdminCatalogPage,
+  AdminCreditorsPage,
   AdminCustomersPage,
+  AdminIntegrationsPage,
+  AdminJurisdictionsPage,
+  AdminNotificationsPage,
   AdminOverviewPage,
-  AdminPlaceholder,
+  AdminPaymentEligibilityPage,
+  AdminQueuesPage,
+  AdminSettingsPage,
 } from "./pages/admin/AdminPages";
 
 export default function App() {
@@ -269,15 +280,23 @@ export default function App() {
         <Route path="customers" element={<AdminCustomersPage />} />
         <Route path="cases" element={<AdminCasesPage />} />
         <Route path="disputes" element={<AdminCasesPage />} />
-        <Route path="negotiations" element={<AdminPlaceholder title="Negotiations" />} />
-        <Route path="settlements" element={<AdminPlaceholder title="Settlements" />} />
-        <Route path="correspondence" element={<AdminPlaceholder title="Correspondence" />} />
-        <Route path="documents" element={<AdminPlaceholder title="Documents" />} />
+        <Route path="negotiations" element={<AdminCasesPage />} />
+        <Route path="settlements" element={<AdminCasesPage />} />
+        <Route path="queues" element={<AdminQueuesPage />} />
+        <Route path="correspondence" element={<AdminQueuesPage />} />
+        <Route path="documents" element={<AdminCasesPage />} />
         <Route path="services" element={<AdminCatalogPage />} />
-        <Route path="jurisdictions" element={<AdminCatalogPage />} />
-        <Route path="notifications" element={<AdminPlaceholder title="Notifications" />} />
-        <Route path="calendar" element={<AdminPlaceholder title="Calendar" />} />
-        <Route path="settings" element={<AdminPlaceholder title="Settings" />} />
+        <Route path="billing" element={<AdminBillingPage />} />
+        <Route path="payment-eligibility" element={<AdminPaymentEligibilityPage />} />
+        <Route path="jurisdictions" element={<AdminJurisdictionsPage />} />
+        <Route path="agreements" element={<AdminAgreementsPage />} />
+        <Route path="creditors" element={<AdminCreditorsPage />} />
+        <Route path="ai-usage" element={<AdminAiUsagePage />} />
+        <Route path="integrations" element={<AdminIntegrationsPage />} />
+        <Route path="audit" element={<AdminAuditPage />} />
+        <Route path="notifications" element={<AdminNotificationsPage />} />
+        <Route path="calendar" element={<AdminCalendarPage />} />
+        <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -156,8 +156,18 @@ function ensureLegacyColumns(): void {
     ensureColumn("correspondence", "updated_at", "updated_at TEXT");
   }
 
+  if (names.has("services")) {
+    ensureColumn("services", "provisional", "provisional INTEGER NOT NULL DEFAULT 1");
+    ensureColumn("services", "billing_plan_code", "billing_plan_code TEXT");
+  }
+  if (names.has("jurisdictions")) {
+    ensureColumn("jurisdictions", "commercially_approved", "commercially_approved INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("jurisdictions", "authority_status", "authority_status TEXT NOT NULL DEFAULT 'foundation_unverified'");
+  }
+
   // negotiation_offers, dispute_evidence_files, correspondence_versions/events,
-  // advisor_usage, recovery_plans via schema.sql CREATE TABLE IF NOT EXISTS
+  // advisor_usage, recovery_plans, billing_plans, creditors, agreements, etc.
+  // via schema.sql CREATE TABLE IF NOT EXISTS
 }
 
 export function migrate(): void {

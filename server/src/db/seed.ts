@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { v4 as uuid } from "uuid";
 import { getDb, closeDb } from "./connection.js";
 import { migrate } from "./migrate.js";
+import { US_JURISDICTIONS } from "../data/usJurisdictions.js";
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.env") });
 
@@ -35,6 +36,14 @@ export function seed(): void {
     db.prepare(`DELETE FROM correspondence_versions`).run();
     db.prepare(`DELETE FROM advisor_usage`).run();
     db.prepare(`DELETE FROM recovery_plans`).run();
+    db.prepare(`DELETE FROM agreement_authorizations`).run();
+    db.prepare(`DELETE FROM agreements`).run();
+    db.prepare(`DELETE FROM creditors`).run();
+    db.prepare(`DELETE FROM payment_eligibility`).run();
+    db.prepare(`DELETE FROM billing_plans`).run();
+    db.prepare(`DELETE FROM compliance_calendar_items`).run();
+    db.prepare(`DELETE FROM admin_audit_log`).run();
+    db.prepare(`DELETE FROM integration_registry`).run();
   } catch {
     /* tables may not exist before migrate */
   }
@@ -385,33 +394,112 @@ export function seed(): void {
      VALUES (?, ?, 'Your uploaded reports contain a potential duplicate collection account.', 'Review Now', '/app/disputes', 1, ?)`,
   ).run(uuid(), demoUserId, ts);
 
+  const plans = [
+    ["foundation", "Foundation Workspace", "platform", 0, "Provisional — technical shell only"],
+    ["credit-repair-provisional", "Credit Repair Intelligence (provisional)", "credit_repair", 9900, "Not commercially offered"],
+    ["debt-negotiation-provisional", "Debt Negotiation Intelligence (provisional)", "debt_negotiation", 14900, "Not commercially offered"],
+  ] as const;
+  const insertPlan = db.prepare(
+    `INSERT INTO billing_plans (id, code, name, division, price_cents, interval, provisional, commercially_offered, summary, created_at)
+     VALUES (?, ?, ?, ?, ?, 'month', 1, 0, ?, ?)`,
+  );
+  for (const [code, name, division, price, summary] of plans) {
+    insertPlan.run(uuid(), code, name, division, price, summary, ts);
+  }
+
   const services = [
-    ["credit-repair", "Credit Repair Intelligence", "credit_repair", "Analyze reports and organize disputes for potential inaccuracies."],
-    ["debt-negotiation", "Debt Negotiation Intelligence", "debt_negotiation", "Structure creditor outreach and track negotiation workflows."],
-    ["debt-settlement", "Debt Settlement Intelligence", "debt_settlement", "Document settlement proposals and outcomes without live submissions."],
-    ["financial-recovery", "Financial Recovery Intelligence", "financial_recovery", "Build a structured recovery plan across credit and debt workstreams."],
+    ["credit-repair", "Credit Repair Intelligence", "credit_repair", "Analyze reports and organize disputes for potential inaccuracies.", "credit-repair-provisional"],
+    ["debt-negotiation", "Debt Negotiation Intelligence", "debt_negotiation", "Structure creditor outreach and track negotiation workflows.", "debt-negotiation-provisional"],
+    ["debt-settlement", "Debt Settlement Intelligence", "debt_settlement", "Document settlement proposals and outcomes without live submissions.", null],
+    ["financial-recovery", "Financial Recovery Intelligence", "financial_recovery", "Build a structured recovery plan across credit and debt workstreams.", "foundation"],
   ] as const;
 
   const insertService = db.prepare(
-    `INSERT INTO services (id, slug, name, division, summary, commercially_available, technically_ready, created_at)
-     VALUES (?, ?, ?, ?, ?, 0, 1, ?)`,
+    `INSERT INTO services (id, slug, name, division, summary, commercially_available, technically_ready, provisional, billing_plan_code, created_at)
+     VALUES (?, ?, ?, ?, ?, 0, 1, 1, ?, ?)`,
   );
-  for (const [slug, name, division, summary] of services) {
-    insertService.run(uuid(), slug, name, division, summary, ts);
+  for (const [slug, name, division, summary, planCode] of services) {
+    insertService.run(uuid(), slug, name, division, summary, planCode, ts);
   }
 
-  const jurisdictions = [
-    ["NY", "New York", 1, 1, "Foundation eligibility placeholder"],
-    ["CA", "California", 1, 1, "Foundation eligibility placeholder"],
-    ["TX", "Texas", 1, 1, "Foundation eligibility placeholder"],
-    ["FL", "Florida", 1, 1, "Foundation eligibility placeholder"],
-  ] as const;
   const insertJ = db.prepare(
-    `INSERT INTO jurisdictions (code, name, credit_repair_eligible, debt_settlement_eligible, notes, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO jurisdictions (code, name, credit_repair_eligible, debt_settlement_eligible, commercially_approved, authority_status, notes, updated_at)
+     VALUES (?, ?, 0, 0, 0, 'foundation_unverified', ?, ?)`,
   );
-  for (const [code, name, cr, ds, notes] of jurisdictions) {
-    insertJ.run(code, name, cr, ds, notes, ts);
+  for (const j of US_JURISDICTIONS) {
+    insertJ.run(
+      j.code,
+      j.name,
+      "Nationwide foundation row — not commercially approved without verified authority.",
+      ts,
+    );
+  }
+
+  db.prepare(
+    `INSERT INTO payment_eligibility (id, user_id, eligible, reason, jurisdiction_code, plan_code, reviewed_by, updated_at, created_at)
+     VALUES (?, ?, 0, 'Demo customer — live checkout disabled regardless of eligibility.', 'NY', 'foundation', ?, ?, ?)`,
+  ).run(uuid(), demoUserId, adminUserId, ts, ts);
+
+  // Creditor directory: verified name fields only from accounts — no fabricated contacts
+  const creditorNames = db
+    .prepare(`SELECT DISTINCT creditor_name AS name FROM credit_accounts`)
+    .all() as Array<{ name: string }>;
+  const insertCreditor = db.prepare(
+    `INSERT INTO creditors (
+      id, display_name, normalized_name, source, verified_fields_json, phone, email, mailing_address, website,
+      contact_verification_status, notes, is_demo, updated_at, created_at
+    ) VALUES (?, ?, ?, 'credit_account', ?, NULL, NULL, NULL, NULL, 'unverified',
+      'Contacts intentionally blank — not fabricated.', 1, ?, ?)`,
+  );
+  for (const { name } of creditorNames) {
+    insertCreditor.run(
+      uuid(),
+      name,
+      name.trim().toLowerCase(),
+      JSON.stringify(["display_name", "normalized_name", "source"]),
+      ts,
+      ts,
+    );
+  }
+
+  const agreementId = "agr-demo-1";
+  db.prepare(
+    `INSERT INTO agreements (id, user_id, kind, title, body, status, jurisdiction_code, version, authorization_record_json, is_demo, updated_at, created_at)
+     VALUES (?, ?, 'credit_repair_authorization', 'Credit Repair Authorization (draft)',
+       'DRAFT ONLY. This authorization draft is for in-platform review. It is not executed and does not grant live agency until separately authorized.',
+       'draft', 'NY', 1, '{}', 1, ?, ?)`,
+  ).run(agreementId, demoUserId, ts, ts);
+  db.prepare(
+    `INSERT INTO agreement_authorizations (id, agreement_id, user_id, actor_user_id, action, record_json, created_at)
+     VALUES (?, ?, ?, ?, 'draft_created', ?, ?)`,
+  ).run(uuid(), agreementId, demoUserId, adminUserId, JSON.stringify({ status: "draft", liveExecution: false }), ts);
+
+  // Operational calendar only — explicitly not fabricated legal deadlines
+  db.prepare(
+    `INSERT INTO compliance_calendar_items (id, title, kind, due_at, source, related_type, related_id, user_id, is_legal_deadline, fabricated, notes, is_demo, created_at)
+     VALUES
+     (?, 'Ops: review professional-review negotiation queue', 'ops_reminder', '2026-01-05', 'operational', 'queue', 'professional_review', NULL, 0, 0,
+      'Operational reminder only — not a legal deadline.', 1, ?),
+     (?, 'Ops: verify inbound correspondence senders', 'ops_reminder', '2026-01-08', 'operational', 'queue', 'inbound_verification', NULL, 0, 0,
+      'Operational reminder only — not a legal deadline.', 1, ?)`,
+  ).run(uuid(), ts, uuid(), ts);
+
+  const integrations = [
+    ["mock_mail", "Mock email adapter", "mail", "active_mock"],
+    ["mock_physical_mail", "Mock physical/certified mail", "mail", "active_mock"],
+    ["lob", "Lob", "mail", "stub"],
+    ["letterstream", "LetterStream", "mail", "stub"],
+    ["mock_ai", "Mock AI advisor", "ai", "active_mock"],
+    ["mock_payments", "Abstract mock payments", "billing", "disabled"],
+    ["stripe", "Stripe", "billing", "stub"],
+    ["mock_esign", "Mock e-sign hooks", "esign", "stub"],
+  ] as const;
+  const insertInt = db.prepare(
+    `INSERT INTO integration_registry (id, key, label, category, status, live, notes, updated_at)
+     VALUES (?, ?, ?, ?, ?, 0, 'Not live. Owner authorization required before enabling.', ?)`,
+  );
+  for (const [key, label, category, status] of integrations) {
+    insertInt.run(uuid(), key, label, category, status, ts);
   }
 
   console.log("Seeded demo customer + admin + synthetic dashboard data.");

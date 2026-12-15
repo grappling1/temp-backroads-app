@@ -417,14 +417,122 @@ CREATE TABLE IF NOT EXISTS services (
   summary TEXT NOT NULL,
   commercially_available INTEGER NOT NULL DEFAULT 0,
   technically_ready INTEGER NOT NULL DEFAULT 1,
+  provisional INTEGER NOT NULL DEFAULT 1,
+  billing_plan_code TEXT,
   created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS jurisdictions (
   code TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  credit_repair_eligible INTEGER NOT NULL DEFAULT 1,
-  debt_settlement_eligible INTEGER NOT NULL DEFAULT 1,
+  credit_repair_eligible INTEGER NOT NULL DEFAULT 0,
+  debt_settlement_eligible INTEGER NOT NULL DEFAULT 0,
+  commercially_approved INTEGER NOT NULL DEFAULT 0,
+  authority_status TEXT NOT NULL DEFAULT 'foundation_unverified',
+  notes TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS billing_plans (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  division TEXT,
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  interval TEXT NOT NULL DEFAULT 'month',
+  provisional INTEGER NOT NULL DEFAULT 1,
+  commercially_offered INTEGER NOT NULL DEFAULT 0,
+  summary TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS payment_eligibility (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  eligible INTEGER NOT NULL DEFAULT 0,
+  reason TEXT,
+  jurisdiction_code TEXT,
+  plan_code TEXT,
+  reviewed_by TEXT,
+  updated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS creditors (
+  id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL,
+  normalized_name TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'credit_account',
+  verified_fields_json TEXT NOT NULL DEFAULT '[]',
+  phone TEXT,
+  email TEXT,
+  mailing_address TEXT,
+  website TEXT,
+  contact_verification_status TEXT NOT NULL DEFAULT 'unverified',
+  notes TEXT,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agreements (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft',
+  jurisdiction_code TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  authorization_record_json TEXT NOT NULL DEFAULT '{}',
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agreement_authorizations (
+  id TEXT PRIMARY KEY,
+  agreement_id TEXT NOT NULL REFERENCES agreements(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  record_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS compliance_calendar_items (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  due_at TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'operational',
+  related_type TEXT,
+  related_id TEXT,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  is_legal_deadline INTEGER NOT NULL DEFAULT 0,
+  fabricated INTEGER NOT NULL DEFAULT 0,
+  notes TEXT,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_audit_log (
+  id TEXT PRIMARY KEY,
+  actor_user_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_type TEXT,
+  target_id TEXT,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS integration_registry (
+  id TEXT PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  label TEXT NOT NULL,
+  category TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'stub',
+  live INTEGER NOT NULL DEFAULT 0,
   notes TEXT,
   updated_at TEXT NOT NULL
 );

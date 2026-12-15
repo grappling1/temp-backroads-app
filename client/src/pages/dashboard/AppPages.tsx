@@ -114,11 +114,31 @@ export function NotificationsPage() {
 }
 
 export function BillingPage() {
+  const [plans, setPlans] = useState<Array<Record<string, unknown>>>([]);
+  const [notice, setNotice] = useState("Live payments are disabled. Abstract processor only.");
+  useEffect(() => {
+    api<{ plans: Array<Record<string, unknown>>; notice: string }>("/api/catalog/billing-plans")
+      .then((d) => {
+        setPlans(d.plans);
+        setNotice(d.notice);
+      })
+      .catch(() => {
+        /* catalog may be empty before seed */
+      });
+  }, []);
   return (
     <>
-      <PageTitle title="Billing" notice="Live payments are disabled. Mock adapter only." />
+      <PageTitle title="Billing" notice={notice} />
       <div className="panel">
-        <p>No live Stripe or payment processing is configured for this foundation.</p>
+        <p>No live Stripe products or checkout sessions are configured.</p>
+        <ul>
+          {plans.map((p) => (
+            <li key={String(p.id)}>
+              {String(p.name)} · ${((Number(p.priceCents) || 0) / 100).toFixed(2)}/{String(p.interval)} · commercially
+              offered {String(p.commerciallyOffered)}
+            </li>
+          ))}
+        </ul>
       </div>
     </>
   );
