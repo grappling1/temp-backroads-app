@@ -1,6 +1,5 @@
 /**
- * Production-capable AI adapter with Treydora safety patterns.
- * Live API spend is GATED — default mock; OpenAI/Anthropic stubs never bill.
+ * AI adapters — mock default; OpenAI production-capable path gated by LIVE_AI_SPEND.
  */
 
 import {
@@ -9,12 +8,14 @@ import {
   validateAdvisorStructured,
   type AdvisorStructured,
 } from "../services/aiSafety.js";
+import { openAiAdapter } from "./openai.js";
 
 export interface AiAdviceRequest {
   context: string;
   question?: string;
   userId?: string;
   structured?: boolean;
+  workflow?: string;
 }
 
 export interface AiAdviceResult {
@@ -22,9 +23,10 @@ export interface AiAdviceResult {
   insight: string;
   disclaimer: string;
   redacted: boolean;
-  liveSpend: false;
+  liveSpend: boolean;
   rateLimit?: { remaining: number; resetAt: string };
   structured?: AdvisorStructured | null;
+  meta?: Record<string, unknown>;
 }
 
 export interface AiAdapter {
@@ -84,24 +86,6 @@ export const mockAiAdapter: AiAdapter = {
   },
 };
 
-/** OpenAI-compatible stub — never calls the network. */
-export const openAiStubAdapter: AiAdapter = {
-  name: "openai-stub",
-  live: false,
-  async advise(request) {
-    const base = await mockAiAdapter.advise(request);
-    return {
-      ...base,
-      provider: "openai-stub",
-      disclaimer:
-        DISCLAIMER +
-        " OpenAI adapter stub only. LIVE_AI_SPEND is disabled — no API keys used and no tokens billed.",
-      liveSpend: false,
-    };
-  },
-};
-
-/** Anthropic stub — never calls the network. */
 export const anthropicStubAdapter: AiAdapter = {
   name: "anthropic-stub",
   live: false,
@@ -112,18 +96,16 @@ export const anthropicStubAdapter: AiAdapter = {
       provider: "anthropic-stub",
       disclaimer:
         DISCLAIMER +
-        " Anthropic adapter stub only. LIVE_AI_SPEND is disabled — no API keys used and no tokens billed.",
+        " Anthropic adapter stub only. Prefer OpenAI production path when authorized.",
       liveSpend: false,
     };
   },
 };
 
 export function getAiAdapter(provider?: string): AiAdapter {
-  if (process.env.LIVE_AI_SPEND === "true") {
-    console.warn("[ai] LIVE_AI_SPEND=true but live providers are not authorized in this build — using stub/mock.");
-  }
-  const name = (provider || process.env.AI_ADAPTER || process.env.AI_PROVIDER || "mock").toLowerCase();
-  if (name === "openai" || name === "openai-stub") return openAiStubAdapter;
+  const name = (provider || process.env.AI_ADAPTER || process.env.AI_PROVIDER || "openai").toLowerCase();
+  if (name === "mock") return mockAiAdapter;
   if (name === "anthropic" || name === "anthropic-stub") return anthropicStubAdapter;
-  return mockAiAdapter;
+  if (name === "openai" || name === "openai-stub") return openAiAdapter;
+  return openAiAdapter;
 }

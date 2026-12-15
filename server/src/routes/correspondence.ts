@@ -12,6 +12,11 @@ import { getStorageAdapter } from "../adapters/storage.js";
 import { LETTER_TEMPLATES, getLetterTemplate, renderTemplate } from "../services/letterTemplates.js";
 import { generateMockPdf } from "../services/pdfDraft.js";
 import { analyzeIncomingCorrespondence } from "../services/incomingAnalysis.js";
+import {
+  processDueAutomationJobs,
+  scheduleStandardCorrespondenceJobs,
+} from "../services/correspondenceAutomation.js";
+import { ingestMailWebhook } from "../services/mailOps.js";
 
 export const correspondenceRouter = Router();
 
@@ -112,6 +117,49 @@ correspondenceRouter.get("/mail-providers", (_req, res) => {
     liveMail: false,
     notice:
       "Mock queues only. Resend/Lob/LetterStream are adapter stubs until LIVE_MAIL_SEND is owner-authorized. No actual external sends.",
+  });
+});
+
+correspondenceRouter.post("/automation/schedule", requireAuth, (req, res) => {
+  const ids = scheduleStandardCorrespondenceJobs(req.user!.id);
+  res.json({
+    ok: true,
+    enqueued: ids.length,
+    jobIds: ids,
+    liveMail: false,
+    liveExternalSubmit: false,
+    notice:
+      "Autonomous correspondence jobs scheduled in-process. Binding terms, lawsuits, and live mail remain gated.",
+  });
+});
+
+correspondenceRouter.post("/automation/process", requireAuth, (req, res) => {
+  const result = processDueAutomationJobs(Number(req.body?.limit) || 25);
+  res.json({
+    ok: true,
+    ...result,
+    liveMail: false,
+    acceptsBindingTerms: false,
+  });
+});
+
+correspondenceRouter.post("/webhooks/mail", requireAuth, (req, res) => {
+  const schema = z.object({
+    provider: z.enum(["lob", "resend", "mock"]),
+    eventType: z.string().min(1),
+    externalId: z.string().optional(),
+    payload: z.record(z.unknown()).default({}),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const result = ingestMailWebhook(parsed.data);
+  res.status(result.duplicate ? 200 : 201).json({
+    ...result,
+    liveMail: false,
+    notice: "Webhook recorded for tracking/dedupe only. No postage purchased.",
   });
 });
 
@@ -471,8 +519,24 @@ correspondenceRouter.post("/:id/authorize-send", requireAuth, async (req, res) =
   let tracking: string | null = null;
   let mailStatus = "authorized_mock";
 
+  const { recordMailDedupe } = await import("../services/mailOps.js");
   if (channel === "email") {
     const email = String(existing.recipient_email || "recipient@example.invalid");
+    const dedupe = recordMailDedupe({
+      provider: "resend",
+      to: email,
+      subject: String(existing.subject),
+      correspondenceId: req.params.id,
+      status: "authorize_send",
+    });
+    if (dedupe.duplicate) {
+      res.status(409).json({
+        error: "Duplicate send blocked by dedupe key. No live mail attempted.",
+        dedupeKey: dedupe.dedupeKey,
+        liveMail: false,
+      });
+      return;
+    }
     const sent = await getMailAdapter().send({
       to: email,
       subject: String(existing.subject),
@@ -480,7 +544,7 @@ correspondenceRouter.post("/:id/authorize-send", requireAuth, async (req, res) =
     });
     mailProvider = sent.provider;
     tracking = sent.id;
-    mailStatus = "queued_mock_email";
+    mailStatus = sent.status || "queued_gated_email";
   } else {
     const physical = await getPhysicalMailAdapter(parsed.data.mailProvider).send({
       toName: String(existing.recipient_name || "Recipient"),
@@ -494,10 +558,13 @@ correspondenceRouter.post("/:id/authorize-send", requireAuth, async (req, res) =
     mailProvider = physical.provider;
     tracking = physical.trackingNumber;
     mailStatus = physical.status;
-    if (parsed.data.mailProvider !== "mock") {
-      // stubs never go live
-      mailStatus = physical.status;
-    }
+    recordMailDedupe({
+      provider: physical.provider,
+      to: String(existing.recipient_name || "Recipient"),
+      subject: String(existing.subject),
+      correspondenceId: req.params.id,
+      status: physical.status,
+    });
   }
 
   db.prepare(

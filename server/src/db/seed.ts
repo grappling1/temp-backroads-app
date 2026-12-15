@@ -485,13 +485,18 @@ export function seed(): void {
   ).run(uuid(), ts, uuid(), ts);
 
   const integrations = [
+    ["resend", "Resend email (production-capable, gated)", "mail", "gated_ready"],
     ["mock_mail", "Mock email adapter", "mail", "active_mock"],
-    ["mock_physical_mail", "Mock physical/certified mail", "mail", "active_mock"],
-    ["lob", "Lob", "mail", "stub"],
+    ["lob", "Lob physical/certified (production-capable, gated)", "mail", "gated_ready"],
     ["letterstream", "LetterStream", "mail", "stub"],
+    ["mock_physical_mail", "Mock physical/certified mail", "mail", "active_mock"],
+    ["openai", "OpenAI advisor (production-capable, gated)", "ai", "gated_ready"],
     ["mock_ai", "Mock AI advisor", "ai", "active_mock"],
+    ["tesseract", "Tesseract local OCR", "ocr", "active_local"],
     ["mock_payments", "Abstract mock payments", "billing", "disabled"],
-    ["stripe", "Stripe", "billing", "stub"],
+    ["authorize_net", "Authorize.net (research candidate)", "billing", "research"],
+    ["braintree", "PayPal Braintree (research candidate)", "billing", "research"],
+    ["stripe", "Stripe (alternate — not default)", "billing", "stub"],
     ["mock_esign", "Mock e-sign hooks", "esign", "stub"],
   ] as const;
   const insertInt = db.prepare(

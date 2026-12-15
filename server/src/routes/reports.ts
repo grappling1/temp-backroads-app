@@ -354,7 +354,7 @@ reportsRouter.post("/:id/confirm", requireAuth, (req, res) => {
     .get(req.params.id) as { bureau: string | null };
 
   for (const row of accounts) {
-    const raw = JSON.parse(row.corrected_value || row.extracted_value) as {
+    let raw: {
       creditorName: string;
       accountType?: string;
       accountStatus?: string;
@@ -365,6 +365,19 @@ reportsRouter.post("/:id/confirm", requireAuth, (req, res) => {
       creditLimitCents?: number;
       isCollection?: boolean;
     };
+    try {
+      const candidate = row.corrected_value || row.extracted_value;
+      raw = JSON.parse(candidate) as typeof raw;
+      if (!raw || typeof raw.creditorName !== "string") {
+        raw = JSON.parse(row.extracted_value) as typeof raw;
+      }
+    } catch {
+      try {
+        raw = JSON.parse(row.extracted_value) as typeof raw;
+      } catch {
+        continue;
+      }
+    }
     const accountId = uuid();
     db.prepare(
       `INSERT INTO credit_accounts (

@@ -62,7 +62,7 @@ test("incoming analysis requires verification for uncertain sender", () => {
   assert.ok(analysis.nextActionDraft.length > 10);
 });
 
-test("physical mail mock works; lob/letterstream stay stubs", async () => {
+test("physical mail mock works; lob is gated-ready; letterstream stays stub", async () => {
   const mock = await getPhysicalMailAdapter("mock").send({
     toName: "Creditor",
     toAddressLines: ["1 Main St"],
@@ -82,8 +82,9 @@ test("physical mail mock works; lob/letterstream stay stubs", async () => {
     channel: "physical",
     correspondenceId: "corr-test",
   });
-  assert.equal(lob.status, "stub_not_configured");
+  assert.equal(lob.status, "queued_gated");
   assert.equal(lob.live, false);
+  assert.equal(lob.provider, "lob");
 
   const ls = await getPhysicalMailAdapter("letterstream").send({
     toName: "X",

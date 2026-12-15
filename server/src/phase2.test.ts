@@ -65,14 +65,14 @@ test("AI redaction, structured validation, and gated spend", async () => {
   });
   assert.equal(ok.ok, true);
 
-  const advice = await getAiAdapter("openai-stub").advise({
+  const advice = await getAiAdapter("openai").advise({
     context: "advisor",
     question: "Help with SSN 123-45-6789",
     userId: "rate-user-1",
     structured: true,
   });
   assert.equal(advice.liveSpend, false);
-  assert.equal(advice.provider, "openai-stub");
+  assert.equal(advice.provider, "openai");
   assert.equal(advice.redacted, true);
 });
 
@@ -92,13 +92,13 @@ test("OCR adapter stays non-live and accepts PDF buffer path", async () => {
 });
 
 test("Resend and physical mail research stay non-live", async () => {
-  const resend = await getMailAdapter("resend-stub").send({
+  const resend = await getMailAdapter("resend").send({
     to: "a@example.com",
     subject: "Test",
     body: "Body",
   });
   assert.equal(resend.live, false);
-  assert.equal(resend.provider, "resend-stub");
+  assert.equal(resend.provider, "resend");
 
   const research = physicalMailProviderResearch();
   assert.equal(research.liveMail, false);
@@ -117,7 +117,8 @@ test("advance-fee rules block unsafe credit-repair charges", () => {
 
   const research = getPaymentProcessorResearch();
   assert.equal(research.livePayments, false);
-  assert.ok(research.processors.some((p) => p.id === "stripe"));
+  assert.equal(research.stripeIsDefault, false);
+  assert.ok(research.processors.some((p) => p.id === "authorize_net"));
 });
 
 test("dispute lifecycle includes authorization and awaiting_bureau without external submit", async () => {

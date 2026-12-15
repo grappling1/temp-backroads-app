@@ -15,13 +15,23 @@ export type ProcessorRecommendation = {
 
 export const PAYMENT_PROCESSOR_RESEARCH: ProcessorRecommendation[] = [
   {
-    id: "stripe",
-    label: "Stripe",
+    id: "authorize_net",
+    label: "Authorize.net",
+    fit: "primary_candidate",
+    estimatedMonthlyPlatformFeeUsd: "~$25 gateway + processor residual (varies by reseller)",
+    perTransaction: "Processor-dependent; often interchange+ or tiered via merchant account",
+    notes:
+      "Often more flexible for higher-risk / regulated-adjacent verticals when paired with an underwriting-friendly merchant acquirer. Still requires advance-fee / CROA gating and owner underwriting — not enabled.",
+    liveReady: false,
+  },
+  {
+    id: "paypal_braintree",
+    label: "PayPal Braintree",
     fit: "primary_candidate",
     estimatedMonthlyPlatformFeeUsd: "$0 platform + usage",
-    perTransaction: "~2.9% + $0.30 (US cards; varies)",
+    perTransaction: "Card rates + optional PayPal wallet",
     notes:
-      "Strong Checkout/Billing APIs and webhook model. Requires owner-authorized account, products/prices, and compliance review before LIVE_PAYMENTS.",
+      "Useful when customers prefer PayPal. Underwriting still required for credit-repair / debt-resolution MCC. Abstract adapter stub only.",
     liveReady: false,
   },
   {
@@ -34,12 +44,13 @@ export const PAYMENT_PROCESSOR_RESEARCH: ProcessorRecommendation[] = [
     liveReady: false,
   },
   {
-    id: "braintree",
-    label: "PayPal Braintree",
+    id: "stripe",
+    label: "Stripe",
     fit: "alternative",
     estimatedMonthlyPlatformFeeUsd: "$0 platform + usage",
-    perTransaction: "Similar card rates; PayPal wallet optional",
-    notes: "Useful if PayPal wallet demand is high. Still requires advance-fee / CROA gating.",
+    perTransaction: "~2.9% + $0.30 (US cards; varies)",
+    notes:
+      "Excellent APIs but frequently restrictive for credit-repair / debt-settlement MCC. Do NOT default to Stripe — evaluate after underwriting conversation; keep as alternate stub only.",
     liveReady: false,
   },
   {
@@ -57,7 +68,9 @@ export function recommendPaymentProcessors() {
   return {
     processors: PAYMENT_PROCESSOR_RESEARCH,
     recommendation:
-      "Keep abstract processor + eligibility gates. Prefer Stripe as first integration candidate after owner auth — do not enable live Checkout until advance-fee rules and jurisdiction commercial approval are cleared.",
+      "Do not default to Stripe. Primary candidates for credit-repair / debt-resolution underwriting conversations: Authorize.net (merchant account) and PayPal Braintree. Keep abstract processor + advance-fee / jurisdiction gates. No live Checkout until owner authorizes LIVE_PAYMENTS and counsel clears fee model.",
+    defaultProvider: null,
+    stripeIsDefault: false,
     livePayments: false,
   };
 }

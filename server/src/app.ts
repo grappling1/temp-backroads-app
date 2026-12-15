@@ -34,6 +34,12 @@ export function createApp() {
       demoMode: process.env.DEMO_MODE !== "false",
       paymentsLive: false,
       regulatedSubmissionsLive: false,
+      gates: {
+        LIVE_AI_SPEND: process.env.LIVE_AI_SPEND === "true",
+        LIVE_OCR_SPEND: process.env.LIVE_OCR_SPEND === "true",
+        LIVE_MAIL_SEND: process.env.LIVE_MAIL_SEND === "true",
+        LIVE_PAYMENTS: process.env.LIVE_PAYMENTS === "true",
+      },
     });
   });
 

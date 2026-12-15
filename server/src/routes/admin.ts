@@ -345,6 +345,8 @@ adminRouter.get("/billing", requirePermission("admin.billing"), async (req, res)
     chargeBeforeServiceDelivery: false,
     jurisdictionCommerciallyApproved: false,
   });
+  const { recommendCreditReportProviders } = await import("../services/creditReportProviders.js");
+  const { defaultPricingConfig, FEE_POLICY_RULES } = await import("../services/feeEligibility.js");
   res.json({
     plans,
     processors: [
@@ -354,11 +356,15 @@ adminRouter.get("/billing", requirePermission("admin.billing"), async (req, res)
       { id: "braintree_stub", live: false, active: false },
     ],
     processorResearch: getPaymentProcessorResearch(),
+    creditReportResearch: recommendCreditReportProviders(),
+    feePolicyRules: FEE_POLICY_RULES,
+    pricingConfig: defaultPricingConfig(),
     mailResearch: physicalMailProviderResearch(),
     livePayments: false,
     liveMail: false,
+    stripeIsDefault: false,
     notice:
-      "Abstract payment processor only. Eligibility is separate from checkout. Advance-fee rules block unsafe charges. No live Stripe products or checkout.",
+      "Abstract payment processor only. Do not default to Stripe. Eligibility is separate from checkout. Advance-fee / CROA gates block unsafe charges. No live collection.",
   });
 });
 
@@ -435,7 +441,7 @@ adminRouter.put("/payment-eligibility/:userId", requirePermission("admin.payment
   res.json({ ok: true, livePayments: false });
 });
 
-adminRouter.get("/jurisdictions", requirePermission("admin.jurisdictions.read"), (_req, res) => {
+adminRouter.get("/jurisdictions", requirePermission("admin.jurisdictions.read"), async (_req, res) => {
   const rows = getDb()
     .prepare(
       `SELECT code, name, credit_repair_eligible AS creditRepairEligible,
@@ -451,12 +457,23 @@ adminRouter.get("/jurisdictions", requirePermission("admin.jurisdictions.read"),
       debtSettlementEligible: Boolean(j.debtSettlementEligible),
       commerciallyApproved: Boolean(j.commerciallyApproved),
     }));
+  const { jurisdictionResearchSummary } = await import("../services/jurisdictionRequirements.js");
+  const research = jurisdictionResearchSummary();
   res.json({
-    jurisdictions: rows,
+    jurisdictions: rows.map((j: any) => {
+      const detail = research.detailed.find((d) => d.code === j.code);
+      return {
+        ...j,
+        priorityLaunch: research.priorityLaunchStates.includes(j.code),
+        requirementDetail: detail || null,
+      };
+    }),
     nationwideCoverageCount: rows.length,
     commerciallyApprovedCount: rows.filter((j: any) => j.commerciallyApproved).length,
+    priorityLaunchStates: research.priorityLaunchStates,
+    ownerLicensingMasterChecklist: research.ownerLicensingMasterChecklist,
     notice:
-      "Nationwide jurisdiction eligibility foundations. Not commercially approved without verified authority. Flags are not legal determinations.",
+      "Nationwide jurisdiction eligibility foundations. Not commercially approved without verified authority. Flags are not legal determinations. No fake commercial approval.",
   });
 });
 
@@ -725,7 +742,7 @@ adminRouter.post("/creditors/sync-from-accounts", requirePermission("admin.credi
   });
 });
 
-adminRouter.get("/ai-usage", requirePermission("admin.ai_usage"), (_req, res) => {
+adminRouter.get("/ai-usage", requirePermission("admin.ai_usage"), async (_req, res) => {
   const db = getDb();
   const usage = db
     .prepare(
@@ -743,15 +760,23 @@ adminRouter.get("/ai-usage", requirePermission("admin.ai_usage"), (_req, res) =>
   const byProvider = db
     .prepare(`SELECT provider, COUNT(*) AS calls FROM advisor_usage GROUP BY provider`)
     .all() as Array<{ provider: string; calls: number }>;
-  // Mock cost model only — not real billing
-  const estimatedMockCostCents = usage.length * 2;
+  const { getMonthAiSpendCents, monthlyAiCeilingCents } = await import("../services/aiSpend.js");
+  const spentCents = getMonthAiSpendCents();
+  const ceilingCents = monthlyAiCeilingCents();
   res.json({
     usage,
     byProvider,
-    estimatedMockCostCents,
+    estimatedMockCostCents: usage.length * 2,
+    spendLedger: {
+      spentCents,
+      ceilingCents,
+      remainingCents: Math.max(0, ceilingCents - spentCents),
+      liveAiSpend: process.env.LIVE_AI_SPEND === "true",
+    },
     currency: "USD",
     liveBilling: false,
-    notice: "AI usage/cost rollup uses a mock unit cost ($0.02/call). Not invoiced. Provider is mock only.",
+    notice:
+      "OpenAI production path is gated by LIVE_AI_SPEND and a configurable $10/mo ceiling. No paid requests until authorized.",
   });
 });
 
@@ -781,17 +806,60 @@ adminRouter.get("/audit", requirePermission("admin.audit"), (_req, res) => {
   res.json({ audit: rows });
 });
 
-adminRouter.get("/settings", requirePermission("admin.settings"), (_req, res) => {
+adminRouter.get("/settings", requirePermission("admin.settings"), async (_req, res) => {
+  const { productionPrepChecklist } = await import("../services/productionPrep.js");
   res.json({
     settings: {
       demoMode: process.env.DEMO_MODE !== "false",
       paymentsLive: false,
       regulatedSubmissionsLive: false,
-      physicalMailProvider: process.env.PHYSICAL_MAIL_PROVIDER || "mock",
+      liveAiSpend: process.env.LIVE_AI_SPEND === "true",
+      liveMailSend: process.env.LIVE_MAIL_SEND === "true",
+      liveOcrSpend: process.env.LIVE_OCR_SPEND === "true",
+      physicalMailProvider: process.env.PHYSICAL_MAIL_PROVIDER || "lob",
+      mailAdapter: process.env.MAIL_ADAPTER || "resend",
+      aiAdapter: process.env.AI_ADAPTER || "openai",
+      ocrAdapter: process.env.OCR_ADAPTER || "tesseract",
       paymentsProvider: process.env.PAYMENTS_PROVIDER || "mock",
       opsModel: "exception_based",
     },
-    notice: "Platform settings are read-only in this mock foundation. Live toggles require owner authorization outside the app.",
+    productionPrep: productionPrepChecklist(),
+    notice:
+      "Production prep configs only. Live toggles require owner authorization. No paid infra/domain purchase in this phase.",
+  });
+});
+
+adminRouter.get("/phase3-research", requirePermission("admin.settings"), async (_req, res) => {
+  const { recommendCreditReportProviders } = await import("../services/creditReportProviders.js");
+  const { recommendPaymentProcessors } = await import("../services/paymentProcessors.js");
+  const { jurisdictionResearchSummary } = await import("../services/jurisdictionRequirements.js");
+  const { productionPrepChecklist } = await import("../services/productionPrep.js");
+  const { defaultPricingConfig, FEE_POLICY_RULES, evaluateFeeEligibility } = await import(
+    "../services/feeEligibility.js"
+  );
+  const { physicalMailProviderResearch } = await import("../adapters/physicalMail.js");
+  res.json({
+    creditReports: recommendCreditReportProviders(),
+    payments: recommendPaymentProcessors(),
+    jurisdictions: jurisdictionResearchSummary(),
+    production: productionPrepChecklist(),
+    fees: {
+      rules: FEE_POLICY_RULES,
+      pricing: defaultPricingConfig(),
+      sampleBlocked: evaluateFeeEligibility({
+        division: "credit_repair",
+        serviceCompleted: false,
+        jurisdictionCommerciallyApproved: false,
+        chargeBeforeServiceDelivery: true,
+      }),
+    },
+    mail: physicalMailProviderResearch(),
+    gates: {
+      LIVE_AI_SPEND: process.env.LIVE_AI_SPEND === "true",
+      LIVE_OCR_SPEND: process.env.LIVE_OCR_SPEND === "true",
+      LIVE_MAIL_SEND: process.env.LIVE_MAIL_SEND === "true",
+      LIVE_PAYMENTS: process.env.LIVE_PAYMENTS === "true",
+    },
   });
 });
 

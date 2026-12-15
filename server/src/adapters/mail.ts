@@ -1,5 +1,6 @@
 import { v4 as uuid } from "uuid";
 import { getDb } from "../db/connection.js";
+import { resendAdapter } from "./resend.js";
 
 export interface MailMessage {
   to: string;
@@ -42,36 +43,12 @@ export const mockMailAdapter: MailAdapter = {
   },
 };
 
-/**
- * Resend adapter stub — Treydora email pattern.
- * LIVE_MAIL_SEND must stay false; no Resend API calls.
- */
-export const resendStubAdapter: MailAdapter = {
-  name: "resend-stub",
-  live: false,
-  async send(message) {
-    const id = `resend-stub-${uuid().slice(0, 8)}`;
-    getDb()
-      .prepare(
-        `INSERT INTO mail_outbox (id, to_email, subject, body, created_at) VALUES (?, ?, ?, ?, ?)`,
-      )
-      .run(id, message.to, `[RESEND-STUB] ${message.subject}`, message.body, new Date().toISOString());
-    return {
-      id,
-      provider: "resend-stub",
-      live: false,
-      status: "stub_not_configured",
-      message:
-        "Resend stub only. LIVE_MAIL_SEND disabled — no Resend API key used and no email delivered externally.",
-    };
-  },
-};
-
 export function getMailAdapter(provider?: string): MailAdapter {
   if (process.env.LIVE_MAIL_SEND === "true") {
-    console.warn("[mail] LIVE_MAIL_SEND=true but live providers are not authorized — using stub/mock.");
+    console.warn("[mail] LIVE_MAIL_SEND=true — Resend will send only if RESEND_API_KEY is configured.");
   }
-  const name = (provider || process.env.MAIL_ADAPTER || process.env.MAIL_PROVIDER || "mock").toLowerCase();
-  if (name === "resend" || name === "resend-stub") return resendStubAdapter;
-  return mockMailAdapter;
+  const name = (provider || process.env.MAIL_ADAPTER || process.env.MAIL_PROVIDER || "resend").toLowerCase();
+  if (name === "mock") return mockMailAdapter;
+  if (name === "resend" || name === "resend-stub") return resendAdapter;
+  return resendAdapter;
 }
