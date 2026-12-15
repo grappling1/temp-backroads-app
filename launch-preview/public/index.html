@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Treydora Credit Intelligence — Launch Preview</title>
+    <title>Treydora Credit Intelligence — Private Launch Preview</title>
     <link rel="stylesheet" href="/preview.css" />
   </head>
   <body>
@@ -12,54 +12,37 @@
         <p class="brand">Treydora Credit Intelligence</p>
         <h1>Repair. Resolve. Rebuild.</h1>
         <p class="lede">
-          Owner launch preview — upload-first credit intelligence, gated OpenAI, Lob test-mode mail, and specialty merchant research.
-          Live spend stays off until you authorize it.
+          Private authenticated owner preview — upload-first credit intelligence, Tesseract OCR, Resend + Lob test-mode,
+          Clarity Merchant underwriting path. Live AI spend stays off until Mark explicitly authorizes it.
         </p>
       </div>
     </header>
 
     <section>
-      <h2>Working now (gated)</h2>
+      <h2>Approved for ops integration</h2>
       <ul>
-        <li>Customer PDF/image upload + local Tesseract / PDF text (no paid OCR)</li>
-        <li>OpenAI adapter ready — authorize paid spend separately ($10/mo ceiling)</li>
-        <li>Resend + Lob paths; Lob test mode simulates letters without postage</li>
-        <li>Autonomous correspondence jobs (nonbinding / no live mail)</li>
-        <li>Admin research: Array onboarding draft, PaymentCloud/Clarity packet, NY eligibility</li>
+        <li>Tesseract OCR + upload-first reports (no paid bureau pulls)</li>
+        <li>Resend electronic + Lob <em>test-mode</em> (no live postage)</li>
+        <li>Clarity Merchant primary / PayDiverse alternate (no live payments)</li>
+        <li>Private authenticated preview (Grok Build sign-in)</li>
       </ul>
     </section>
 
     <section>
-      <h2>Local API access</h2>
-      <p>
-        Demo and admin accounts for the dedicated API are documented in the project owner action list —
-        they are not embedded in this preview surface.
-      </p>
+      <h2>Still gated</h2>
+      <ul>
+        <li><code>LIVE_AI_SPEND</code> — waiting on Mark’s explicit spend confirmation</li>
+        <li><code>LIVE_MAIL_SEND</code> / <code>LIVE_PAYMENTS</code> / commercial jurisdiction flags</li>
+      </ul>
     </section>
 
     <section>
-      <h2>Owner next</h2>
-      <ol>
-        <li>Review the project store owner action list</li>
-        <li>Authorize paid OpenAI only when ready (separate TCI project + $10 ceiling)</li>
-        <li>Send Array onboarding inquiry; do not buy credit pulls yet</li>
-        <li>Start PaymentCloud / Clarity underwriting with accurate MCC</li>
-        <li>Counsel: CROA / TSR / cancel-refund agreements</li>
-      </ol>
+      <h2>Owner docs</h2>
+      <p>See project store: ops-integration-report, clarity-merchant-ny-requirements, openai-activation-guide.</p>
     </section>
 
     <footer>
-      <form method="post" action="/api/preview-logout" id="logout">
-        <button type="submit">Lock preview</button>
-      </form>
-      <p class="fine">Gates: LIVE_AI_SPEND / LIVE_MAIL_SEND / LIVE_PAYMENTS remain false by default.</p>
+      <p class="fine">Access via private Grok Build authentication. No public password gate.</p>
     </footer>
-    <script>
-      document.getElementById("logout").addEventListener("submit", async (e) => {
-        e.preventDefault();
-        await fetch("/api/preview-logout", { method: "POST" });
-        location.href = "/";
-      });
-    </script>
   </body>
 </html>
