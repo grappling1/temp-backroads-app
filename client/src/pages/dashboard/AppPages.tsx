@@ -8,6 +8,8 @@ export {
   DebtValidationPage,
 } from "./CreditEnginePages";
 
+export { NegotiationsPage, SettlementsPage } from "./NegotiationSettlementPages";
+
 function PageTitle({ title, notice }: { title: string; notice?: string }) {
   return (
     <div style={{ marginBottom: "1rem" }}>
@@ -20,50 +22,6 @@ function PageTitle({ title, notice }: { title: string; notice?: string }) {
         </div>
       )}
     </div>
-  );
-}
-
-export function NegotiationsPage() {
-  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
-  useEffect(() => {
-    api<{ negotiations: Array<Record<string, unknown>> }>("/api/debt/negotiations").then((d) => setRows(d.negotiations));
-  }, []);
-  return (
-    <>
-      <PageTitle title="Debt Negotiation" notice="In-platform tracking only. No live creditor submissions." />
-      <div className="panel">
-        <ul>
-          {rows.map((r) => (
-            <li key={String(r.id)}>
-              {String(r.creditorName)} · {String(r.status)} · offered $
-              {((Number(r.offeredAmountCents) || 0) / 100).toLocaleString()}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
-  );
-}
-
-export function SettlementsPage() {
-  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
-  useEffect(() => {
-    api<{ settlements: Array<Record<string, unknown>> }>("/api/debt/settlements").then((d) => setRows(d.settlements));
-  }, []);
-  return (
-    <>
-      <PageTitle title="Settlement Center" notice="Documentation foundation — not live settlement processing." />
-      <div className="panel">
-        <ul>
-          {rows.map((r) => (
-            <li key={String(r.id)}>
-              {String(r.creditorName)} · {String(r.status)} · settled $
-              {((Number(r.settledAmountCents) || 0) / 100).toLocaleString()}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
   );
 }
 

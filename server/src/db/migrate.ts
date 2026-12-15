@@ -83,7 +83,50 @@ function ensureLegacyColumns(): void {
     ensureColumn("debt_validations", "tracking_notes", "tracking_notes TEXT");
   }
 
-  // dispute_evidence_files is created via schema.sql CREATE TABLE IF NOT EXISTS
+  if (names.has("negotiations")) {
+    ensureColumn("negotiations", "strategy", "strategy TEXT");
+    ensureColumn("negotiations", "original_balance_cents", "original_balance_cents INTEGER");
+    ensureColumn("negotiations", "account_number_last4", "account_number_last4 TEXT");
+    ensureColumn("negotiations", "hardship_notes", "hardship_notes TEXT");
+    ensureColumn("negotiations", "capacity_snapshot_json", "capacity_snapshot_json TEXT NOT NULL DEFAULT '{}'");
+    ensureColumn(
+      "negotiations",
+      "professional_review_flags_json",
+      "professional_review_flags_json TEXT NOT NULL DEFAULT '[]'",
+    );
+    ensureColumn(
+      "negotiations",
+      "requires_professional_review",
+      "requires_professional_review INTEGER NOT NULL DEFAULT 0",
+    );
+    ensureColumn("negotiations", "outreach_subject", "outreach_subject TEXT");
+    ensureColumn("negotiations", "outreach_body", "outreach_body TEXT");
+    ensureColumn("negotiations", "alternative_outcome", "alternative_outcome TEXT");
+    ensureColumn("negotiations", "customer_statement", "customer_statement TEXT");
+    ensureColumn("negotiations", "deadline_on", "deadline_on TEXT");
+  }
+
+  if (names.has("settlements")) {
+    ensureColumn("settlements", "projected_savings_cents", "projected_savings_cents INTEGER");
+    ensureColumn("settlements", "realized_savings_cents", "realized_savings_cents INTEGER");
+    ensureColumn("settlements", "settlement_percent", "settlement_percent REAL");
+    ensureColumn("settlements", "fee_cents", "fee_cents INTEGER");
+    ensureColumn("settlements", "fees_permitted", "fees_permitted INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("settlements", "deadline_on", "deadline_on TEXT");
+    ensureColumn("settlements", "written_terms", "written_terms TEXT");
+    ensureColumn("settlements", "customer_approved", "customer_approved INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("settlements", "customer_approved_at", "customer_approved_at TEXT");
+    ensureColumn("settlements", "payment_confirmed", "payment_confirmed INTEGER NOT NULL DEFAULT 0");
+    ensureColumn("settlements", "payment_confirmed_at", "payment_confirmed_at TEXT");
+    ensureColumn("settlements", "payment_confirmation_notes", "payment_confirmation_notes TEXT");
+    ensureColumn("settlements", "tax_consequence_flag", "tax_consequence_flag INTEGER NOT NULL DEFAULT 1");
+    ensureColumn("settlements", "tax_flag_notice", "tax_flag_notice TEXT");
+    ensureColumn("settlements", "reporting_verification_status", "reporting_verification_status TEXT");
+    ensureColumn("settlements", "reporting_verification_notes", "reporting_verification_notes TEXT");
+    ensureColumn("settlements", "no_escrow_notice", "no_escrow_notice TEXT");
+  }
+
+  // negotiation_offers + dispute_evidence_files via schema.sql CREATE TABLE IF NOT EXISTS
 }
 
 export function migrate(): void {

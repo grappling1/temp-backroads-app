@@ -80,7 +80,7 @@ dashboardRouter.get("/overview", requireAuth, (req, res) => {
   const activeNegotiations = (
     db
       .prepare(
-        `SELECT COUNT(*) AS c FROM negotiations WHERE user_id = ? AND status NOT IN ('closed', 'completed')`,
+        `SELECT COUNT(*) AS c FROM negotiations WHERE user_id = ? AND status NOT IN ('resolved', 'declined', 'withdrawn', 'closed_unresolved')`,
       )
       .get(userId) as { c: number }
   ).c;

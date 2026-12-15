@@ -32,7 +32,13 @@ export function seed(): void {
   db.prepare(`DELETE FROM debt_validations`).run();
   db.prepare(`DELETE FROM correspondence`).run();
   db.prepare(`DELETE FROM settlements`).run();
+  db.prepare(`DELETE FROM negotiation_offers`).run();
   db.prepare(`DELETE FROM negotiations`).run();
+  try {
+    db.prepare(`DELETE FROM dispute_evidence_files`).run();
+  } catch {
+    /* table may not exist on very old DBs before migrate */
+  }
   db.prepare(`DELETE FROM dispute_cases`).run();
   db.prepare(`DELETE FROM dispute_packages`).run();
   db.prepare(`DELETE FROM cross_bureau_flags`).run();
@@ -230,15 +236,41 @@ export function seed(): void {
   ).run(demoUserId, ts, ts);
 
   db.prepare(
-    `INSERT INTO negotiations (id, user_id, credit_account_id, creditor_name, status, offered_amount_cents, notes, is_demo, created_at, updated_at)
-     VALUES
-     ('neg-1', ?, 'acct-1', 'Capital One', 'open', 280000, 'Demo negotiation', 1, ?, ?),
-     ('neg-2', ?, 'acct-4', 'Chase', 'awaiting_response', 450000, 'Demo negotiation', 1, ?, ?)`,
+    `INSERT INTO negotiations (
+      id, user_id, credit_account_id, creditor_name, status, offered_amount_cents, notes, strategy,
+      original_balance_cents, account_number_last4, hardship_notes, capacity_snapshot_json,
+      professional_review_flags_json, requires_professional_review, outreach_subject, outreach_body,
+      customer_statement, deadline_on, is_demo, created_at, updated_at
+    ) VALUES
+     ('neg-1', ?, 'acct-1', 'Capital One', 'proposal_ready', 280000, 'Demo negotiation', 'lump_sum',
+      820000, '4412', 'Demo hardship capacity notes', '{"monthlyIncomeCents":520000,"monthlyExpensesCents":410000}',
+      '[]', 0, 'Lump-sum settlement offer regarding Capital One ending 4412',
+      'Demo outreach draft only. Not binding.', 'Demo customer statement for negotiation.', '2026-01-15', 1, ?, ?),
+     ('neg-2', ?, 'acct-4', 'Chase', 'awaiting_creditor', 450000, 'Demo negotiation', 'payment_plan',
+      710000, '7781', NULL, '{}', '[]', 0, 'Payment plan regarding Chase',
+      'Demo payment plan draft for Chase ending 7781. DRAFT ONLY.', NULL, '2026-01-20', 1, ?, ?)`,
   ).run(demoUserId, ts, ts, demoUserId, ts, ts);
 
   db.prepare(
-    `INSERT INTO settlements (id, user_id, negotiation_id, creditor_name, original_balance_cents, settled_amount_cents, status, is_demo, created_at, updated_at)
-     VALUES ('set-1', ?, NULL, 'Legacy Retail Card', 675000, 450000, 'completed', 1, ?, ?)`,
+    `INSERT INTO negotiation_offers (id, negotiation_id, user_id, offer_kind, amount_cents, percent_of_balance, terms_json, notes, created_at)
+     VALUES
+     ('negoff-1', 'neg-1', ?, 'proposal', 280000, 34.1, '{"strategy":"lump_sum"}', 'Demo proposal', ?),
+     ('negoff-2', 'neg-2', ?, 'proposal', 450000, 40.2, '{"strategy":"payment_plan"}', 'Demo proposal', ?)`,
+  ).run(demoUserId, ts, demoUserId, ts);
+
+  db.prepare(
+    `INSERT INTO settlements (
+      id, user_id, negotiation_id, creditor_name, original_balance_cents, settled_amount_cents, status,
+      projected_savings_cents, realized_savings_cents, settlement_percent, fee_cents, fees_permitted,
+      deadline_on, written_terms, customer_approved, payment_confirmed, tax_consequence_flag, tax_flag_notice,
+      reporting_verification_status, no_escrow_notice, is_demo, created_at, updated_at
+    ) VALUES (
+      'set-1', ?, NULL, 'Legacy Retail Card', 675000, 450000, 'completed',
+      225000, 225000, 66.7, NULL, 0,
+      '2025-11-01', 'Demo completed settlement terms worksheet.', 1, 1, 1,
+      'Forgiven or canceled debt may have tax consequences. This is a flag only — not tax advice.',
+      'verified', 'Customer pays the creditor directly. Treydora does not hold escrow.', 1, ?, ?
+    )`,
   ).run(demoUserId, ts, ts);
 
   db.prepare(

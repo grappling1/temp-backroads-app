@@ -14,3 +14,4 @@ coverage/
 client/dist/
 server/dist/
 server/data/
+client/tsconfig.tsbuildinfo
