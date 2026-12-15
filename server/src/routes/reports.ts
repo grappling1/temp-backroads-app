@@ -18,7 +18,8 @@ const upload = multer({
       file.mimetype === "application/pdf" ||
       file.mimetype.startsWith("image/") ||
       /\.(pdf|png|jpe?g|webp)$/i.test(file.originalname);
-    cb(ok ? null : new Error("Only PDF or image credit reports are accepted"), ok);
+    if (ok) cb(null, true);
+    else cb(new Error("Only PDF or image credit reports are accepted"));
   },
 });
 
@@ -45,7 +46,7 @@ reportsRouter.get("/", requireAuth, (req, res) => {
        FROM credit_reports WHERE user_id = ? ORDER BY uploaded_at DESC`,
     )
     .all(req.user!.id)
-    .map((r: Record<string, unknown>) => ({
+    .map((r: any) => ({
       ...r,
       customerConfirmed: Boolean(r.customerConfirmed),
       annualCreditReportNoticeAck: Boolean(r.annualCreditReportNoticeAck),
@@ -202,7 +203,7 @@ reportsRouter.get("/meta/cross-bureau-flags", requireAuth, (req, res) => {
        FROM cross_bureau_flags WHERE user_id = ? ORDER BY created_at DESC`,
     )
     .all(req.user!.id)
-    .map((f: Record<string, unknown>) => ({
+    .map((f: any) => ({
       ...f,
       accountIds: JSON.parse(String(f.accountIds || "[]")),
     }));

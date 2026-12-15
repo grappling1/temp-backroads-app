@@ -106,7 +106,7 @@ debtRouter.get("/validations", requireAuth, (req, res) => {
        FROM debt_validations WHERE user_id = ? ORDER BY created_at DESC`,
     )
     .all(req.user!.id)
-    .map((r: Record<string, unknown>) => ({ ...r, isDemo: Boolean(r.isDemo) }));
+    .map((r: any) => ({ ...r, isDemo: Boolean(r.isDemo) }));
   res.json({
     validations: rows,
     liveMail: false,

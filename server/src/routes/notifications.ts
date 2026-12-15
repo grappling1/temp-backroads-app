@@ -11,7 +11,7 @@ notificationsRouter.get("/", requireAuth, (req, res) => {
        FROM notifications WHERE user_id = ? ORDER BY created_at DESC`,
     )
     .all(req.user!.id)
-    .map((n: Record<string, unknown>) => ({ ...n, read: Boolean(n.read) }));
+    .map((n: any) => ({ ...n, read: Boolean(n.read) }));
   res.json({ notifications: items });
 });
 

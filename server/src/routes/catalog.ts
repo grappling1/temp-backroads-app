@@ -12,7 +12,7 @@ catalogRouter.get("/services", (_req, res) => {
        FROM services ORDER BY name ASC`,
     )
     .all()
-    .map((s: Record<string, unknown>) => ({
+    .map((s: any) => ({
       ...s,
       commerciallyAvailable: Boolean(s.commerciallyAvailable),
       technicallyReady: Boolean(s.technicallyReady),
@@ -32,7 +32,7 @@ catalogRouter.get("/jurisdictions", (_req, res) => {
        FROM jurisdictions ORDER BY name ASC`,
     )
     .all()
-    .map((j: Record<string, unknown>) => ({
+    .map((j: any) => ({
       ...j,
       creditRepairEligible: Boolean(j.creditRepairEligible),
       debtSettlementEligible: Boolean(j.debtSettlementEligible),

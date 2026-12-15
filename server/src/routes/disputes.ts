@@ -49,7 +49,7 @@ disputesRouter.get("/packages", requireAuth, (req, res) => {
        FROM dispute_packages WHERE user_id = ? ORDER BY created_at DESC`,
     )
     .all(req.user!.id);
-  const withCounts = packages.map((p: Record<string, unknown>) => {
+  const withCounts = packages.map((p: any) => {
     const used = (
       getDb()
         .prepare(
@@ -105,7 +105,7 @@ disputesRouter.get("/", requireAuth, (req, res) => {
        ORDER BY d.updated_at DESC`,
     )
     .all(req.user!.id)
-    .map((c: Record<string, unknown>) => ({
+    .map((c: any) => ({
       ...c,
       evidenceRequested: JSON.parse(String(c.evidenceRequested || "[]")),
       evidenceProvided: JSON.parse(String(c.evidenceProvided || "[]")),
@@ -266,7 +266,7 @@ disputesRouter.post("/", requireAuth, (req, res) => {
     creditorName: account?.creditor_name,
     accountNumberLast4: account?.account_number_last4 || undefined,
     customerStatement: parsed.data.customerStatement,
-    evidenceLabels: parsed.data.evidenceProvided || category.requiresEvidence,
+    evidenceLabels: parsed.data.evidenceProvided || [...category.requiresEvidence],
   });
 
   const id = uuid();
@@ -522,7 +522,7 @@ function listEvidenceFiles(disputeId: string, userId: string) {
        ORDER BY e.attached_at DESC`,
     )
     .all(disputeId, userId)
-    .map((f: Record<string, unknown>) => ({
+    .map((f: any) => ({
       ...f,
       untrusted: Boolean(f.untrusted),
     }));

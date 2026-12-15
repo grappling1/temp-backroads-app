@@ -24,7 +24,7 @@ accountsRouter.get("/", requireAuth, (req, res) => {
        ORDER BY balance_cents DESC`,
     )
     .all(req.user!.id)
-    .map((a: Record<string, unknown>) => ({
+    .map((a: any) => ({
       ...a,
       isCollection: Boolean(a.isCollection),
       isDemo: Boolean(a.isDemo),
@@ -151,7 +151,7 @@ accountsRouter.get("/:id", requireAuth, (req, res) => {
        FROM account_source_snapshots WHERE account_id = ? ORDER BY preserved_at DESC`,
     )
     .all(req.params.id)
-    .map((s: Record<string, unknown>) => ({
+    .map((s: any) => ({
       ...s,
       payload: JSON.parse(String(s.payload || "{}")),
     }));
