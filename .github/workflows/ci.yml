@@ -15,6 +15,12 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - name: Install dependencies
+        run: npm ci
+      - name: Show Node/npm
+        run: node -v && npm -v
+      - name: Test
+        # Explicit file paths in package.json scripts (no shell/Node glob reliance).
+        run: npm test
+      - name: Build
+        run: npm run build
